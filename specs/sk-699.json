@@ -1,0 +1,76 @@
+{
+  "version": "sk-699-v1",
+  "source": "https://www.registeruz.sk/cruz-public/api/sablona?id=699",
+  "template_id": 699,
+  "template_name": "Úč POD",
+  "flat_index_base": 0,
+  "tables": [
+    {
+      "name_sk": "Strana aktív",
+      "statement": "assets",
+      "first_row": 1,
+      "last_row": 78,
+      "columns": [
+        "gross",
+        "correction",
+        "current",
+        "prior"
+      ],
+      "concept_by_row": {
+        "1": "assets",
+        "2": "noncurrent_assets_sk",
+        "33": "current_assets_sk",
+        "34": "inventories",
+        "53": "short_term_receivables",
+        "71": "financial_accounts_sk",
+        "74": "asset_accruals_sk"
+      }
+    },
+    {
+      "name_sk": "Strana pasív",
+      "statement": "funding",
+      "first_row": 79,
+      "last_row": 145,
+      "columns": [
+        "current",
+        "prior"
+      ],
+      "concept_by_row": {
+        "79": "equity_and_liabilities_total",
+        "80": "equity",
+        "100": "net_result_bs",
+        "101": "liabilities_sk",
+        "141": "liability_accruals_sk"
+      }
+    },
+    {
+      "name_sk": "Výkaz ziskov a strát",
+      "statement": "income",
+      "first_row": 1,
+      "last_row": 61,
+      "columns": [
+        "current",
+        "prior"
+      ],
+      "concept_by_row": {
+        "1": "net_turnover_sk",
+        "3": "goods_sales",
+        "4": "product_sales",
+        "5": "service_sales",
+        "15": "personnel_costs",
+        "27": "operating_result",
+        "61": "net_result_pl"
+      }
+    }
+  ],
+  "derived": {
+    "sales": {
+      "operation": "sum_complete",
+      "inputs": [
+        "goods_sales",
+        "product_sales",
+        "service_sales"
+      ]
+    }
+  }
+}

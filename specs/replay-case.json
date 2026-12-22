@@ -1,0 +1,74 @@
+{
+  "description": "Synthetic parser case. Sparse rows expand in template order. All unspecified cells are blank.",
+  "entity": {
+    "id": 11,
+    "ico": "00000001",
+    "idUctovnychZavierok": [22]
+  },
+  "filing": {
+    "id": 22,
+    "idUJ": 11,
+    "obdobieOd": "2023-01",
+    "obdobieDo": "2023-12",
+    "datumPodania": "2024-04-02",
+    "typ": "Riadna",
+    "konsolidovana": false,
+    "idUctovnychVykazov": [33]
+  },
+  "report": {
+    "id": 33,
+    "idUctovnejZavierky": 22,
+    "idSablony": 699,
+    "mena": "EUR",
+    "pristupnostDat": "Verejné"
+  },
+  "retrieved_at": "2024-05-01T10:00:00Z",
+  "rows": {
+    "assets": {
+      "1": [1100,100,1000,900],
+      "2": [500,100,400,350],
+      "33": [580,0,580,540],
+      "34": [0,0,0,null],
+      "74": [20,0,20,10]
+    },
+    "funding": {
+      "79": [1000,900],
+      "80": [420,380],
+      "100": [40,30],
+      "101": [560,510],
+      "141": [20,10]
+    },
+    "income": {
+      "1": [1810,1500],
+      "3": [100,100],
+      "4": [1400,1200],
+      "5": [300,200],
+      "15": [420,390],
+      "27": [60,50],
+      "61": [40,30]
+    }
+  },
+  "expected": {
+    "firm_id": "SK:00000001",
+    "current_end": "2023-12-31",
+    "prior_end": "2022-12-31",
+    "cells_per_table": [312,134,122],
+    "current": {
+      "assets": 1000,
+      "equity": 420,
+      "inventories": 0,
+      "sales": 1800,
+      "net_turnover_sk": 1810,
+      "net_result_pl": 40
+    },
+    "prior": {
+      "assets": 900,
+      "equity": 380,
+      "inventories": null,
+      "sales": 1500,
+      "net_result_pl": 30
+    },
+    "checks_passed": 8,
+    "checks_failed": 0
+  }
+}
