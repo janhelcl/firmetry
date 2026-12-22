@@ -1,0 +1,162 @@
+"""CLI entry point for firmetry."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+EXIT_OK = 0
+EXIT_RUNTIME = 1
+EXIT_VALIDATION = 2
+
+
+def _cmd_replay(args: argparse.Namespace) -> int:
+    from firmetry.replay import replay
+
+    input_dir = Path(args.input)
+    out = Path(args.out)
+    return replay(input_dir, out)
+
+
+def _cmd_sk_fetch(args: argparse.Namespace) -> int:
+    from firmetry.registry import fetch
+
+    out = Path(args.out)
+    result = fetch(
+        out,
+        since=args.since,
+        max_entities=args.max_entities,
+        max_requests=args.max_requests,
+    )
+    print(f"complete={result['complete']} out={out}")
+    return EXIT_OK
+
+
+def _cmd_normalize(args: argparse.Namespace) -> int:
+    from firmetry.normalize import normalize
+
+    input_dir = Path(args.input)
+    out = Path(args.out)
+    return normalize(input_dir, out)
+
+
+def _cmd_cz_import(args: argparse.Namespace) -> int:
+    from firmetry.czech import import_cz
+
+    input_path = Path(args.input)
+    out = Path(args.out)
+    sample = args.sample
+    return import_cz(input_path, out, sample=sample)
+
+
+def _cmd_benchmark(args: argparse.Namespace) -> int:
+    import pyarrow.parquet as pq
+
+    from firmetry.benchmark import run_benchmark
+    from firmetry.dataset import build_examples, write_manifests
+
+    facts_path = Path(args.input)
+    out = Path(args.out)
+    task = args.task
+    tiny = args.tiny
+    table = pq.read_table(facts_path)
+    facts = table.to_pylist()
+
+    examples, exclusions = build_examples(facts, task)
+    write_manifests(out, examples, exclusions)
+    run_benchmark(examples, out, seed=17, tiny=tiny)
+
+    print(
+        f"task={task} examples={len(examples)} exclusions={len(exclusions)} out={out}"
+    )
+    return EXIT_OK
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="firmetry",
+        description="Firmetry — probabilistic model of private companies from annual accounts.",
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    # replay
+    p_replay = sub.add_parser("replay", help="Replay a filing bundle offline.")
+    p_replay.add_argument("--input", required=True, help="Input fixture directory.")
+    p_replay.add_argument("--out", required=True, help="Output artifacts directory.")
+    p_replay.set_defaults(func=_cmd_replay)
+
+    # sk fetch
+    p_sk = sub.add_parser("sk", help="Slovak registry operations.")
+    sk_sub = p_sk.add_subparsers(dest="sk_command")
+
+    p_fetch = sk_sub.add_parser("fetch", help="Fetch Slovak filings.")
+    p_fetch.add_argument("--since", required=True, help="Start date (YYYY-MM-DD).")
+    p_fetch.add_argument(
+        "--max-entities", required=True, type=int, help="Max entities."
+    )
+    p_fetch.add_argument(
+        "--max-requests", required=True, type=int, help="Max HTTP requests."
+    )
+    p_fetch.add_argument("--out", required=True, help="Output directory.")
+    p_fetch.set_defaults(func=_cmd_sk_fetch)
+
+    p_norm = sub.add_parser("normalize", help="Normalize fetched data.")
+    p_norm.add_argument("--input", required=True, help="Input directory.")
+    p_norm.add_argument("--out", required=True, help="Output directory.")
+    p_norm.set_defaults(func=_cmd_normalize)
+
+    # cz import
+    p_cz = sub.add_parser("cz", help="Czech import operations.")
+    p_cz = p_cz.add_subparsers(required=True).add_parser("import")
+    p_cz.add_argument("--input", required=True, help="Input path.")
+    p_cz.add_argument("--out", required=True, help="Output directory.")
+    p_cz.add_argument("--sample", type=Path, help="Sample CSV.")
+    p_cz.set_defaults(func=_cmd_cz_import)
+
+    # benchmark
+    p_bm = sub.add_parser("benchmark", help="Run benchmark evaluation.")
+    p_bm.add_argument("--input", required=True, help="Path to facts.parquet.")
+    p_bm.add_argument(
+        "--task", required=True, choices=["R", "F"], help="R=reconstruct, F=forecast."
+    )
+    p_bm.add_argument("--out", required=True, help="Output directory.")
+    p_bm.add_argument("--tiny", action="store_true", help="Tiny synthetic smoke test.")
+    p_bm.set_defaults(func=_cmd_benchmark)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command is None:
+        parser.print_help()
+        return EXIT_OK
+
+    # Handle sk subcommand dispatch
+    if args.command == "sk" and not hasattr(args, "func"):
+        parser.parse_args(["sk", "--help"])
+        return EXIT_OK
+
+    func = getattr(args, "func", None)
+    if func is None:
+        parser.print_help()
+        return EXIT_OK
+
+    try:
+        return func(args)
+    except KeyboardInterrupt:
+        print("interrupted", file=sys.stderr)
+        return EXIT_RUNTIME
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return EXIT_VALIDATION
+    except (OSError, ImportError, RuntimeError, KeyError) as exc:
+        print(f"unexpected error: {exc}", file=sys.stderr)
+        return EXIT_RUNTIME
+
+
+if __name__ == "__main__":
+    sys.exit(main())

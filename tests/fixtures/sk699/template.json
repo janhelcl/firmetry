@@ -1,0 +1,664 @@
+{
+  "id": 699,
+  "nazov": {
+    "sk": "Úč POD"
+  },
+  "tabulky": [
+    {
+      "nazov": {
+        "sk": "Strana aktív"
+      },
+      "pocetDatovychStlpcov": 4,
+      "riadky": [
+        {
+          "cisloRiadku": 1
+        },
+        {
+          "cisloRiadku": 2
+        },
+        {
+          "cisloRiadku": 3
+        },
+        {
+          "cisloRiadku": 4
+        },
+        {
+          "cisloRiadku": 5
+        },
+        {
+          "cisloRiadku": 6
+        },
+        {
+          "cisloRiadku": 7
+        },
+        {
+          "cisloRiadku": 8
+        },
+        {
+          "cisloRiadku": 9
+        },
+        {
+          "cisloRiadku": 10
+        },
+        {
+          "cisloRiadku": 11
+        },
+        {
+          "cisloRiadku": 12
+        },
+        {
+          "cisloRiadku": 13
+        },
+        {
+          "cisloRiadku": 14
+        },
+        {
+          "cisloRiadku": 15
+        },
+        {
+          "cisloRiadku": 16
+        },
+        {
+          "cisloRiadku": 17
+        },
+        {
+          "cisloRiadku": 18
+        },
+        {
+          "cisloRiadku": 19
+        },
+        {
+          "cisloRiadku": 20
+        },
+        {
+          "cisloRiadku": 21
+        },
+        {
+          "cisloRiadku": 22
+        },
+        {
+          "cisloRiadku": 23
+        },
+        {
+          "cisloRiadku": 24
+        },
+        {
+          "cisloRiadku": 25
+        },
+        {
+          "cisloRiadku": 26
+        },
+        {
+          "cisloRiadku": 27
+        },
+        {
+          "cisloRiadku": 28
+        },
+        {
+          "cisloRiadku": 29
+        },
+        {
+          "cisloRiadku": 30
+        },
+        {
+          "cisloRiadku": 31
+        },
+        {
+          "cisloRiadku": 32
+        },
+        {
+          "cisloRiadku": 33
+        },
+        {
+          "cisloRiadku": 34
+        },
+        {
+          "cisloRiadku": 35
+        },
+        {
+          "cisloRiadku": 36
+        },
+        {
+          "cisloRiadku": 37
+        },
+        {
+          "cisloRiadku": 38
+        },
+        {
+          "cisloRiadku": 39
+        },
+        {
+          "cisloRiadku": 40
+        },
+        {
+          "cisloRiadku": 41
+        },
+        {
+          "cisloRiadku": 42
+        },
+        {
+          "cisloRiadku": 43
+        },
+        {
+          "cisloRiadku": 44
+        },
+        {
+          "cisloRiadku": 45
+        },
+        {
+          "cisloRiadku": 46
+        },
+        {
+          "cisloRiadku": 47
+        },
+        {
+          "cisloRiadku": 48
+        },
+        {
+          "cisloRiadku": 49
+        },
+        {
+          "cisloRiadku": 50
+        },
+        {
+          "cisloRiadku": 51
+        },
+        {
+          "cisloRiadku": 52
+        },
+        {
+          "cisloRiadku": 53
+        },
+        {
+          "cisloRiadku": 54
+        },
+        {
+          "cisloRiadku": 55
+        },
+        {
+          "cisloRiadku": 56
+        },
+        {
+          "cisloRiadku": 57
+        },
+        {
+          "cisloRiadku": 58
+        },
+        {
+          "cisloRiadku": 59
+        },
+        {
+          "cisloRiadku": 60
+        },
+        {
+          "cisloRiadku": 61
+        },
+        {
+          "cisloRiadku": 62
+        },
+        {
+          "cisloRiadku": 63
+        },
+        {
+          "cisloRiadku": 64
+        },
+        {
+          "cisloRiadku": 65
+        },
+        {
+          "cisloRiadku": 66
+        },
+        {
+          "cisloRiadku": 67
+        },
+        {
+          "cisloRiadku": 68
+        },
+        {
+          "cisloRiadku": 69
+        },
+        {
+          "cisloRiadku": 70
+        },
+        {
+          "cisloRiadku": 71
+        },
+        {
+          "cisloRiadku": 72
+        },
+        {
+          "cisloRiadku": 73
+        },
+        {
+          "cisloRiadku": 74
+        },
+        {
+          "cisloRiadku": 75
+        },
+        {
+          "cisloRiadku": 76
+        },
+        {
+          "cisloRiadku": 77
+        },
+        {
+          "cisloRiadku": 78
+        }
+      ],
+      "columns": [
+        "gross",
+        "correction",
+        "current",
+        "prior"
+      ]
+    },
+    {
+      "nazov": {
+        "sk": "Strana pasív"
+      },
+      "pocetDatovychStlpcov": 2,
+      "riadky": [
+        {
+          "cisloRiadku": 79
+        },
+        {
+          "cisloRiadku": 80
+        },
+        {
+          "cisloRiadku": 81
+        },
+        {
+          "cisloRiadku": 82
+        },
+        {
+          "cisloRiadku": 83
+        },
+        {
+          "cisloRiadku": 84
+        },
+        {
+          "cisloRiadku": 85
+        },
+        {
+          "cisloRiadku": 86
+        },
+        {
+          "cisloRiadku": 87
+        },
+        {
+          "cisloRiadku": 88
+        },
+        {
+          "cisloRiadku": 89
+        },
+        {
+          "cisloRiadku": 90
+        },
+        {
+          "cisloRiadku": 91
+        },
+        {
+          "cisloRiadku": 92
+        },
+        {
+          "cisloRiadku": 93
+        },
+        {
+          "cisloRiadku": 94
+        },
+        {
+          "cisloRiadku": 95
+        },
+        {
+          "cisloRiadku": 96
+        },
+        {
+          "cisloRiadku": 97
+        },
+        {
+          "cisloRiadku": 98
+        },
+        {
+          "cisloRiadku": 99
+        },
+        {
+          "cisloRiadku": 100
+        },
+        {
+          "cisloRiadku": 101
+        },
+        {
+          "cisloRiadku": 102
+        },
+        {
+          "cisloRiadku": 103
+        },
+        {
+          "cisloRiadku": 104
+        },
+        {
+          "cisloRiadku": 105
+        },
+        {
+          "cisloRiadku": 106
+        },
+        {
+          "cisloRiadku": 107
+        },
+        {
+          "cisloRiadku": 108
+        },
+        {
+          "cisloRiadku": 109
+        },
+        {
+          "cisloRiadku": 110
+        },
+        {
+          "cisloRiadku": 111
+        },
+        {
+          "cisloRiadku": 112
+        },
+        {
+          "cisloRiadku": 113
+        },
+        {
+          "cisloRiadku": 114
+        },
+        {
+          "cisloRiadku": 115
+        },
+        {
+          "cisloRiadku": 116
+        },
+        {
+          "cisloRiadku": 117
+        },
+        {
+          "cisloRiadku": 118
+        },
+        {
+          "cisloRiadku": 119
+        },
+        {
+          "cisloRiadku": 120
+        },
+        {
+          "cisloRiadku": 121
+        },
+        {
+          "cisloRiadku": 122
+        },
+        {
+          "cisloRiadku": 123
+        },
+        {
+          "cisloRiadku": 124
+        },
+        {
+          "cisloRiadku": 125
+        },
+        {
+          "cisloRiadku": 126
+        },
+        {
+          "cisloRiadku": 127
+        },
+        {
+          "cisloRiadku": 128
+        },
+        {
+          "cisloRiadku": 129
+        },
+        {
+          "cisloRiadku": 130
+        },
+        {
+          "cisloRiadku": 131
+        },
+        {
+          "cisloRiadku": 132
+        },
+        {
+          "cisloRiadku": 133
+        },
+        {
+          "cisloRiadku": 134
+        },
+        {
+          "cisloRiadku": 135
+        },
+        {
+          "cisloRiadku": 136
+        },
+        {
+          "cisloRiadku": 137
+        },
+        {
+          "cisloRiadku": 138
+        },
+        {
+          "cisloRiadku": 139
+        },
+        {
+          "cisloRiadku": 140
+        },
+        {
+          "cisloRiadku": 141
+        },
+        {
+          "cisloRiadku": 142
+        },
+        {
+          "cisloRiadku": 143
+        },
+        {
+          "cisloRiadku": 144
+        },
+        {
+          "cisloRiadku": 145
+        }
+      ],
+      "columns": [
+        "current",
+        "prior"
+      ]
+    },
+    {
+      "nazov": {
+        "sk": "Výkaz ziskov a strát"
+      },
+      "pocetDatovychStlpcov": 2,
+      "riadky": [
+        {
+          "cisloRiadku": 1
+        },
+        {
+          "cisloRiadku": 2
+        },
+        {
+          "cisloRiadku": 3
+        },
+        {
+          "cisloRiadku": 4
+        },
+        {
+          "cisloRiadku": 5
+        },
+        {
+          "cisloRiadku": 6
+        },
+        {
+          "cisloRiadku": 7
+        },
+        {
+          "cisloRiadku": 8
+        },
+        {
+          "cisloRiadku": 9
+        },
+        {
+          "cisloRiadku": 10
+        },
+        {
+          "cisloRiadku": 11
+        },
+        {
+          "cisloRiadku": 12
+        },
+        {
+          "cisloRiadku": 13
+        },
+        {
+          "cisloRiadku": 14
+        },
+        {
+          "cisloRiadku": 15
+        },
+        {
+          "cisloRiadku": 16
+        },
+        {
+          "cisloRiadku": 17
+        },
+        {
+          "cisloRiadku": 18
+        },
+        {
+          "cisloRiadku": 19
+        },
+        {
+          "cisloRiadku": 20
+        },
+        {
+          "cisloRiadku": 21
+        },
+        {
+          "cisloRiadku": 22
+        },
+        {
+          "cisloRiadku": 23
+        },
+        {
+          "cisloRiadku": 24
+        },
+        {
+          "cisloRiadku": 25
+        },
+        {
+          "cisloRiadku": 26
+        },
+        {
+          "cisloRiadku": 27
+        },
+        {
+          "cisloRiadku": 28
+        },
+        {
+          "cisloRiadku": 29
+        },
+        {
+          "cisloRiadku": 30
+        },
+        {
+          "cisloRiadku": 31
+        },
+        {
+          "cisloRiadku": 32
+        },
+        {
+          "cisloRiadku": 33
+        },
+        {
+          "cisloRiadku": 34
+        },
+        {
+          "cisloRiadku": 35
+        },
+        {
+          "cisloRiadku": 36
+        },
+        {
+          "cisloRiadku": 37
+        },
+        {
+          "cisloRiadku": 38
+        },
+        {
+          "cisloRiadku": 39
+        },
+        {
+          "cisloRiadku": 40
+        },
+        {
+          "cisloRiadku": 41
+        },
+        {
+          "cisloRiadku": 42
+        },
+        {
+          "cisloRiadku": 43
+        },
+        {
+          "cisloRiadku": 44
+        },
+        {
+          "cisloRiadku": 45
+        },
+        {
+          "cisloRiadku": 46
+        },
+        {
+          "cisloRiadku": 47
+        },
+        {
+          "cisloRiadku": 48
+        },
+        {
+          "cisloRiadku": 49
+        },
+        {
+          "cisloRiadku": 50
+        },
+        {
+          "cisloRiadku": 51
+        },
+        {
+          "cisloRiadku": 52
+        },
+        {
+          "cisloRiadku": 53
+        },
+        {
+          "cisloRiadku": 54
+        },
+        {
+          "cisloRiadku": 55
+        },
+        {
+          "cisloRiadku": 56
+        },
+        {
+          "cisloRiadku": 57
+        },
+        {
+          "cisloRiadku": 58
+        },
+        {
+          "cisloRiadku": 59
+        },
+        {
+          "cisloRiadku": 60
+        },
+        {
+          "cisloRiadku": 61
+        }
+      ],
+      "columns": [
+        "current",
+        "prior"
+      ]
+    }
+  ]
+}

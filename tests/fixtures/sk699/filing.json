@@ -1,0 +1,12 @@
+{
+  "id": 22,
+  "idUJ": 11,
+  "obdobieOd": "2023-01",
+  "obdobieDo": "2023-12",
+  "datumPodania": "2024-04-02",
+  "typ": "Riadna",
+  "konsolidovana": false,
+  "idUctovnychVykazov": [
+    33
+  ]
+}
