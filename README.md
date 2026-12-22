@@ -39,3 +39,22 @@ Start with [the first work order](docs/plan.md#f01--offline-statement-replay) an
 Later applications include peer search, review of unusual accounts and conditional financial scenarios for valuation. Each needs its own validation. A reconstructed number must never appear as an observed fact.
 
 [MIT license](LICENSE) for this repository. Source datasets have their own terms.
+
+## F02 registry pilot
+
+The fetch command contacts RÚZ. Use a separate output directory for each pilot. Repeat a capped invocation to resume its queue. Every HTTP attempt consumes budget. A completed traversal advances its feed watermark. The Python `fetch` API also supports `feed="filing"` and `feed="report"`.
+
+```sh
+uv run firmetry sk fetch --since 2024-01-01 --max-entities 25 --max-requests 150 --out artifacts/sk
+uv run firmetry normalize --input artifacts/sk --out artifacts/panel
+```
+
+Only mocked HTTP and the synthetic template layout have been verified. Inspect completeness and quarantine before use. The normalizer excludes failed reconciliations. A reviewed API header and unit mapping, template hash pin, microenterprise forms, and nonfinancial population audit remain prerequisites for a real cohort.
+
+## F03 synthetic Czech profiles
+
+```sh
+uv run firmetry cz import --input tests/fixtures/cz/cells.csv --sample tests/fixtures/cz/sample.csv --out artifacts/cz
+```
+
+The [CSV contract](docs/data.md#czech-import) uses synthetic forms `full`, `small_abbreviated`, and `micro_abbreviated`. For `balance_sheet`, A, E and L represent assets, equity and liabilities. For full `income_statement` rows, G and P sum to sales. T is separate turnover. Use current or prior with current_net or prior_net respectively. Use CZK or EUR with multiplier 1 or 1000. The sample columns are ico, year, industry and size_band. The coverage table keeps sampled firms with no filing. Review source pages, document corrections and freeze real form crosswalks before using any reviewed company data in experiments.
