@@ -58,3 +58,26 @@ uv run firmetry cz import --input tests/fixtures/cz/cells.csv --sample tests/fix
 ```
 
 The [CSV contract](docs/data.md#czech-import) uses synthetic forms `full`, `small_abbreviated`, and `micro_abbreviated`. For `balance_sheet`, A, E and L represent assets, equity and liabilities. For full `income_statement` rows, G and P sum to sales. T is separate turnover. Use current or prior with current_net or prior_net respectively. Use CZK or EUR with multiplier 1 or 1000. The sample columns are ico, year, industry and size_band. The coverage table keeps sampled firms with no filing. Review source pages, document corrections and freeze real form crosswalks before using any reviewed company data in experiments.
+
+## F04–F06 CPU experiments
+
+The research extra installs CPU PyTorch, NumPy and CatBoost. The following commands build artificial panels with 35 firms per country and run the complete smoke test. Use fresh output directories for new runs. The split and mask manifests are frozen on creation.
+
+```sh
+export OMP_NUM_THREADS=1
+uv run --locked --extra research pytest -q
+uv run python tools/build_smoke.py
+uv run --extra research firmetry benchmark --input artifacts/synthetic/SK.parquet --task R --out artifacts/demo-R --tiny
+uv run --extra research firmetry benchmark --input artifacts/synthetic/SK.parquet --task F --out artifacts/demo-F --tiny
+uv run --extra research firmetry transfer --sk artifacts/synthetic/SK.parquet --cz artifacts/synthetic/CZ.parquet --out artifacts/transfer-smoke --tiny
+```
+
+- **F04** reads normalized Parquet. R exposes assets and equity. F adds historical sales information. The example builder uses five annual slots, company splits and the specified target years. It requires a later label vintage for F. A retrospective collection with all years first seen together may yield no forecast examples. The CLI currently uses accounts only. Industry and size are unknown, so sector predictions use the global fallback when subgroup data is absent.
+- **F05** writes the transformer checkpoint, configuration and learning curves under `model/`. Use `firmetry.inference.predict_sales(examples, checkpoint, manifest_hash, out)` to export estimates in base units to a separate predictions.parquet. The input token values are ratios to visible assets. The transformer applies asinh internally.
+- **F06** evaluates R coarse with a Slovak checkpoint, Czech adaptation, local and pooled controls, zero-shot and joint training. The tiny run uses seed 17 and budgets of eight and all available training firms. Its decision is always inconclusive. The full configuration uses seeds 17, 42 and 73 and skips infeasible budgets. Each budget has a scorecard and each seed has a results file. See [the experimental protocol](docs/benchmark.md) for the required audits before interpreting any comparisons.
+
+### Local verification
+
+The commands above and the F01 checks ran on Python 3.12. In the synthetic run, `artifacts/demo-R/manifest.json` covers 61 examples and `artifacts/demo-F/manifest.json` covers 35. The R test set has only four firms. CatBoost achieved mean pinball loss 0.0146 and the tiny transformer 0.0349. These values describe an artificial relationship built into the fixture. The matched-budget smoke result in `artifacts/transfer-smoke/manifest.json` provides no evidence for a real deployment decision.
+
+The next work is the F02 and F03 source audit. Live API verification, reviewed Czech filings, legal disclosure crosswalks, linked-company grouping, coverage-based cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.

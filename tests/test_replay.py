@@ -447,3 +447,35 @@ def test_bad_decimal(tmp_path, raw):
     d = _mutate(tmp_path, "report.json", edit)
     rc, out = _run(tmp_path, d)
     assert rc == 2 and not _facts(out)
+
+
+@pytest.mark.parametrize("part", ["columns", "rows", "name"])
+def test_mapping_drift(tmp_path, part):
+    def edit(obj):
+        table = obj["tabulky"][0]
+        if part == "columns":
+            table["columns"].reverse()
+        elif part == "rows":
+            table["riadky"][0]["cisloRiadku"] = 2
+        else:
+            table["nazov"]["sk"] = "other"
+        return obj
+
+    rc, out = _run(tmp_path, _mutate(tmp_path, "template.json", edit))
+    assert rc == 2 and not _facts(out)
+    assert _quarantine(out)[0]["reason"] == "shape_mismatch"
+
+
+def test_first_witness(tmp_path):
+    rc, out = _run(tmp_path)
+    assert rc == 0
+    assert set(_manifest(out)["source_hashes"]) == {
+        "entity",
+        "filing",
+        "report",
+        "template",
+    }
+    assert all(
+        f["available_at"] == CASE["retrieved_at"] and f["filed_on"] == "2024-04-02"
+        for f in _facts(out)
+    )

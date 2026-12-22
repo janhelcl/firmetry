@@ -65,11 +65,35 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 
     examples, exclusions = build_examples(facts, task)
     write_manifests(out, examples, exclusions)
-    run_benchmark(examples, out, seed=17, tiny=tiny)
+    summary = run_benchmark(examples, out, seed=args.seed, tiny=tiny)
+    if any("error" in method for method in summary["methods"].values()):
+        print(f"Some methods failed. See {out / 'scorecard.md'}", file=sys.stderr)
+        return EXIT_RUNTIME
 
     print(
         f"task={task} examples={len(examples)} exclusions={len(exclusions)} out={out}"
     )
+    return EXIT_OK
+
+
+def _cmd_transfer(args):
+    import pyarrow.parquet as pq
+
+    from .dataset import build_examples, write_manifests
+    from .transfer import run_transfer
+
+    cohorts = []
+    for country, path in [("SK", args.sk), ("CZ", args.cz)]:
+        facts = pq.read_table(path).to_pylist()
+        examples, exclusions = build_examples(facts, "R")
+        write_manifests(args.out / country, examples, exclusions)
+        cohorts.append(examples)
+        if country == "SK":
+            histories, excluded = build_examples(facts, "F")
+            forecasts = [e for e in histories if e["split"] == "train"]
+            write_manifests(args.out / "SK-forecast", forecasts, excluded)
+    report = run_transfer(*cohorts, args.out, tiny=args.tiny, forecasts=forecasts)
+    print(report["decision"])
     return EXIT_OK
 
 
@@ -122,6 +146,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_bm.add_argument("--out", required=True, help="Output directory.")
     p_bm.add_argument("--tiny", action="store_true", help="Tiny synthetic smoke test.")
+    p_bm.add_argument("--seed", type=int, default=17)
+    transfer = sub.add_parser("transfer", help="Compare R coarse training budgets.")
+    for key in ("--sk", "--cz", "--out"):
+        transfer.add_argument(key, type=Path, required=True)
+    transfer.add_argument("--tiny", action="store_true")
+    transfer.set_defaults(func=_cmd_transfer)
     p_bm.set_defaults(func=_cmd_benchmark)
 
     return parser

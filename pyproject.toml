@@ -16,6 +16,7 @@ packages = ["src/firmetry"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 src = ["src"]

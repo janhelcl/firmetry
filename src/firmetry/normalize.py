@@ -81,6 +81,10 @@ def normalize(input_dir: Path, out: Path) -> int:
     source_hashes: dict[str, str] = {}
     state = json.loads((input_dir / "manifest.json").read_text())
     now = datetime.now(UTC).isoformat()
+    first_seen = {}
+    for log in state["log"]:
+        if log["status"] == 200:
+            first_seen.setdefault(log["sha256"], log["timestamp"])
     lags = []
     skipped = Counter()
     with localcontext() as ctx:
@@ -145,7 +149,14 @@ def normalize(input_dir: Path, out: Path) -> int:
             }
             digest = _obj_hash(bundle)
             source_hashes[f"report:{rid}"] = digest
-            facts, checks, quarantine = parse(bundle, digest, now)
+            cache = state["hash_index"]
+            stamp = max(
+                first_seen[cache[k][str(obj["id"])]["sha256"]]
+                for k, obj in bundle.items()
+            )
+            facts, checks, quarantine = parse(
+                bundle, digest, datetime.fromtimestamp(stamp, UTC).isoformat()
+            )
             if any(c["result"] == "fail" for c in checks):
                 quarantine.append(
                     {
@@ -174,7 +185,7 @@ def normalize(input_dir: Path, out: Path) -> int:
                 result = str(chk.get("result", "unknown"))
                 check_tally[result] += 1
             coverage.record_result(
-                facts_emitted=len(facts),
+                facts_emitted=0 if quarantine else len(facts),
                 checks_emitted=len(checks),
                 checks_passed=check_tally.get("pass", 0),
                 checks_failed=check_tally.get("fail", 0),

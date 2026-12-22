@@ -66,23 +66,21 @@ def _load_mapping() -> dict[str, Any]:
     return json.loads(files("firmetry").joinpath("sk-699.json").read_text("utf-8"))
 
 
-def _load_bundle(input_dir: Path) -> tuple[dict, dict, dict, dict, str]:
-    parts: dict[str, dict] = {}
+def _load_bundle(input_dir: Path) -> tuple[dict, dict, dict, dict, str, dict]:
+    parts = {}
+    hashes = {}
     for name in ("entity", "filing", "report", "template"):
-        p = input_dir / f"{name}.json"
-        if not p.exists():
-            raise FileNotFoundError(f"Missing {name}.json in {input_dir}")
-        parts[name] = json.loads(p.read_text("utf-8"))
-    raw = b"".join(
-        (input_dir / f"{n}.json").read_bytes()
-        for n in ("entity", "filing", "report", "template")
-    )
+        data = (input_dir / f"{name}.json").read_bytes()
+        hashes[name] = hashlib.sha256(data).hexdigest()
+        parts[name] = json.loads(data)
+    raw = json.dumps(hashes, sort_keys=True).encode()
     return (
         parts["entity"],
         parts["filing"],
         parts["report"],
         parts["template"],
         hashlib.sha256(raw).hexdigest(),
+        hashes,
     )
 
 
@@ -95,7 +93,9 @@ def _fact_id(
     origin: str,
     parents: list[str] | None = None,
 ) -> str:
-    payload = f"{src_hash}|{locator}|{period}|{concept}|{mv}|{origin}|{parents}"
+    payload = json.dumps(
+        [src_hash, locator, period, concept, mv, origin, parents], separators=(",", ":")
+    )
     return hashlib.sha256(payload.encode()).hexdigest()[:32]
 
 
@@ -106,7 +106,6 @@ def parse(
     entity = bundle["entity"]
     filing = bundle["filing"]
     report = bundle["report"]
-    bundle["template"]
     mapping = _load_mapping()
     mv = mapping["version"]
 
@@ -356,7 +355,7 @@ def replay(input_dir: Path, out: Path, clock: Any = None) -> int:
     retrieved_at = clock().astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     try:
-        entity, filing, report, template, source_hash = _load_bundle(input_dir)
+        entity, filing, report, template, source_hash, hashes = _load_bundle(input_dir)
     except (FileNotFoundError, json.JSONDecodeError, KeyError) as e:
         print(f"Error loading bundle: {e}", file=sys.stderr)
         return 1
@@ -409,6 +408,7 @@ def replay(input_dir: Path, out: Path, clock: Any = None) -> int:
         "mapping_version": _load_mapping()["version"],
         "source_hash": source_hash,
         "code_revision": revision(),
+        "source_hashes": hashes,
         "config": {"availability": "first_witnessed"},
         "counts_by_reason": Counter(q["reason"] for q in quarantine),
         "check_results": Counter(c["result"] for c in checks),
