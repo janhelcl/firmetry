@@ -584,3 +584,152 @@ def test_budget_includes_retries(out_dir):
     state = fetch(out_dir, "2024-01-01", 1, 2, transport=transient, sleep=_noop_sleep)
     assert not state["complete"] and state["queue"]
     assert state["requests_used"] == len(calls) == 2
+
+
+# ---------------------------------------------------------------------------
+# 9. Cache integrity: digest verification, index validation, snapshots
+# ---------------------------------------------------------------------------
+
+
+def _fetch_single_entity(out_dir: Path, body: dict) -> dict:
+    responses = {
+        "uctovne-jednotky": _ok(_entity_page(["1"])),
+        "uctovna-jednotka": _ok(body),
+    }
+    return fetch(
+        out_dir,
+        since="2024-01-01",
+        max_entities=10,
+        max_requests=20,
+        transport=_make_transport(responses),
+        clock=_fixed_clock(),
+        sleep=_noop_sleep,
+    )
+
+
+def _entity_raw_path(out_dir: Path, obj_id: str = "1") -> Path:
+    mf = json.loads((out_dir / "manifest.json").read_text())
+    return out_dir / "raw" / mf["hash_index"]["entity"][obj_id]["sha256"]
+
+
+class TestCacheIntegrity:
+    def test_missing_manifest_file_fails(self, tmp_path: Path) -> None:
+        empty = tmp_path / "no_cache"
+        empty.mkdir()
+        with pytest.raises(FileNotFoundError):
+            current_objects(empty)
+
+    def test_corrupt_raw_rejected_before_decode(self, out_dir: Path) -> None:
+        _fetch_single_entity(out_dir, _entity_detail("1", []))
+        _entity_raw_path(out_dir).write_bytes(b"{not json at all")
+        # Invalid JSON would be a JSONDecodeError if decoded before hashing;
+        # the digest check must fire first.
+        with pytest.raises(ValueError, match="sha256 mismatch"):
+            current_objects(out_dir)
+
+    def test_missing_raw_file_fails(self, out_dir: Path) -> None:
+        _fetch_single_entity(out_dir, _entity_detail("1", []))
+        _entity_raw_path(out_dir).unlink()
+        with pytest.raises(FileNotFoundError):
+            current_objects(out_dir)
+
+    @pytest.mark.parametrize(
+        "bad_digest",
+        ["../escape", "not-a-digest", "A" * 64, "0" * 63, "", None, 123],
+    )
+    def test_malformed_digest_rejected_before_path_lookup(
+        self, out_dir: Path, bad_digest: object
+    ) -> None:
+        _fetch_single_entity(out_dir, _entity_detail("1", []))
+        # Reachable through raw/../escape if a lookup happened despite the
+        # malformed digest.
+        (out_dir / "escape").write_bytes(b"attacker controlled")
+        mf = json.loads((out_dir / "manifest.json").read_text())
+        mf["hash_index"]["entity"]["1"]["sha256"] = bad_digest
+        with pytest.raises(ValueError, match="invalid sha256 digest"):
+            current_objects(out_dir, manifest=mf)
+
+    def test_swapped_valid_digest_raises_object_id_mismatch(
+        self, out_dir: Path
+    ) -> None:
+        responses = {
+            "uctovne-jednotky": _ok(_entity_page(["1", "2"])),
+            "uctovna-jednotka": _ok(_entity_detail("1", [])),
+        }
+        fetch(
+            out_dir,
+            since="2024-01-01",
+            max_entities=10,
+            max_requests=20,
+            transport=_make_transport(responses),
+            clock=_fixed_clock(),
+            sleep=_noop_sleep,
+        )
+        mf = json.loads((out_dir / "manifest.json").read_text())
+        hi = mf["hash_index"]["entity"]
+        # Both digests stay valid and resolve to existing raw files, so only
+        # the object-ID check can catch the swap.
+        hi["1"]["sha256"], hi["2"]["sha256"] = hi["2"]["sha256"], hi["1"]["sha256"]
+        with pytest.raises(ValueError, match="object ID mismatch"):
+            current_objects(out_dir, manifest=mf)
+
+    def test_old_snapshot_after_update(self, out_dir: Path) -> None:
+        _fetch_single_entity(out_dir, {"id": "1", "ico": "00000001"})
+        snapshot = json.loads((out_dir / "manifest.json").read_text())
+        _fetch_single_entity(out_dir, {"id": "1", "ico": "00000002"})
+        # The snapshot keeps serving the old, still-cached version.
+        objs = current_objects(out_dir, manifest=snapshot)
+        assert objs["entity"][1]["ico"] == "00000001"
+        # A fresh read sees the updated manifest and the new version.
+        objs = current_objects(out_dir)
+        assert objs["entity"][1]["ico"] == "00000002"
+
+    @pytest.mark.parametrize(
+        "bad_manifest",
+        [
+            ["not", "a", "dict"],
+            {},
+            {"hash_index": []},
+            {"hash_index": {"entity": ["1"]}},
+            {"hash_index": {"entity": {"1": "not-a-dict"}}},
+            {"hash_index": {"entity": {"1": {"tombstone": False}}}},
+            {"hash_index": {"entity": {"abc": {"sha256": "0" * 64}}}},
+        ],
+    )
+    def test_malformed_index_entries_rejected(
+        self, out_dir: Path, bad_manifest: object
+    ) -> None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with pytest.raises(ValueError):
+            current_objects(out_dir, manifest=bad_manifest)
+
+    def test_tombstone_with_corrupt_raw_still_excluded(self, out_dir: Path) -> None:
+        _fetch_single_entity(out_dir, _tombstone("1"))
+        _entity_raw_path(out_dir).write_bytes(b"junk")
+        assert current_objects(out_dir)["entity"] == {}
+
+    def test_partial_traversal_still_readable(self, out_dir: Path) -> None:
+        responses = {
+            "uctovne-jednotky": _ok(_entity_page(["1", "2"])),
+            "uctovna-jednotka": _ok(_entity_detail("1", [])),
+        }
+        result = fetch(
+            out_dir,
+            since="2024-01-01",
+            max_entities=10,
+            max_requests=2,
+            transport=_make_transport(responses),
+            clock=_fixed_clock(),
+            sleep=_noop_sleep,
+        )
+        assert result["complete"] is False
+        objs = current_objects(out_dir)
+        assert 1 in objs["entity"]
+        assert 2 not in objs["entity"]
+
+
+def test_manifest_cannot_reactivate_deleted_entity(out_dir):
+    snapshot = _fetch_single_entity(out_dir, _tombstone("1"))
+    snapshot["hash_index"]["entity"]["1"]["tombstone"] = False
+    with pytest.raises(ValueError, match="unmarked tombstone"):
+        current_objects(out_dir, manifest=snapshot)

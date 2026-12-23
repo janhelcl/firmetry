@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -20,6 +21,7 @@ KINDS = ("entity", "filing", "report", "template")
 MANIFEST_NAME = "manifest.json"
 MAX_RETRIES = 3
 BACKOFF_BASE = 1.0
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def _sha256(data: bytes) -> str:
@@ -241,15 +243,70 @@ def fetch(
     return manifest
 
 
-def current_objects(out: Path) -> dict[str, dict[int, dict]]:
-    """Return current non-tombstone objects by kind and id using hash index."""
-    manifest = _load_manifest(out)
+class InvalidCache(ValueError):
+    """The registry cache and its manifest cannot form a consistent snapshot."""
+
+
+def current_objects(
+    out: Path, *, manifest: dict | None = None
+) -> dict[str, dict[int, dict]]:
+    """Return current non-tombstone objects by kind and id using hash index.
+
+    Each cached raw object is verified against its manifest SHA-256 before
+    decoding; malformed index entries, invalid digests and object-ID
+    mismatches raise ``ValueError``. Pass ``manifest`` to supply a single
+    snapshot of the index and log; by default the on-disk manifest is read
+    and a missing manifest file fails. Tombstoned objects stay excluded and
+    partial traversals remain readable.
+    """
+    if manifest is None:
+        manifest = json.loads((out / MANIFEST_NAME).read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise InvalidCache("manifest must be a dict")
+    hash_index = manifest.get("hash_index")
+    if not isinstance(hash_index, dict):
+        raise InvalidCache("manifest hash_index must be an object")
     result: dict[str, dict[int, dict]] = {k: {} for k in KINDS}
     for kind in KINDS:
-        hi = manifest.get("hash_index", {}).get(kind, {})
+        hi = hash_index.get(kind, {})
+        if not isinstance(hi, dict):
+            raise InvalidCache(f"hash_index[{kind!r}] must be an object")
         for obj_id, info in hi.items():
-            if isinstance(info, dict) and not info.get("tombstone"):
-                result[kind][int(obj_id)] = json.loads(
-                    (out / "raw" / info["sha256"]).read_bytes()
+            if not isinstance(info, dict):
+                raise InvalidCache(f"invalid hash_index entry for {kind} {obj_id!r}")
+            digest = info.get("sha256")
+            if not isinstance(digest, str) or _SHA256_RE.fullmatch(digest) is None:
+                raise InvalidCache(
+                    f"invalid sha256 digest for {kind} {obj_id!r}: {digest!r}"
                 )
+            try:
+                oid = int(obj_id)
+            except (TypeError, ValueError):
+                raise InvalidCache(
+                    f"invalid object id {obj_id!r} in hash_index[{kind!r}]"
+                ) from None
+            if str(oid) != obj_id or oid <= 0:
+                raise InvalidCache(
+                    f"invalid object id {obj_id!r} in hash_index[{kind!r}]"
+                )
+            if not isinstance(info.get("tombstone", False), bool):
+                raise InvalidCache(f"invalid tombstone flag for {kind} {obj_id!r}")
+            if info.get("tombstone"):
+                continue
+            try:
+                data = (out / "raw" / digest).read_bytes()
+            except FileNotFoundError:
+                raise FileNotFoundError(
+                    f"missing cached object for {kind} {obj_id!r}: {digest}"
+                ) from None
+            if _sha256(data) != digest:
+                raise InvalidCache(
+                    f"corrupt cache for {kind} {obj_id!r}: sha256 mismatch"
+                )
+            obj = json.loads(data)
+            if not isinstance(obj, dict) or str(obj.get("id")) != str(obj_id):
+                raise InvalidCache(f"object ID mismatch for {kind} {obj_id!r}")
+            if _is_tombstone(obj):
+                raise InvalidCache(f"unmarked tombstone for {kind} {obj_id!r}")
+            result[kind][oid] = obj
     return result

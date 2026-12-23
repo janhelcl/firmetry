@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from datetime import date
 from typing import Any
@@ -17,6 +19,14 @@ class Invalid(ValueError):
         self.field = field
         self.detail = detail
         super().__init__(f"{reason}: {field} — {detail}")
+
+
+def template_hash(template: dict) -> str:
+    """Hash template content independently of JSON whitespace and key order."""
+    canonical = json.dumps(
+        template, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def validate(bundle: dict[str, Any], mapping: dict[str, Any]) -> None:
@@ -237,6 +247,11 @@ def _validate_template(template: Any, mapping: dict[str, Any]) -> None:
         zip(mapping["tables"], tabulky, strict=True)
     ):
         _validate_template_table(tbl_tmpl, tbl_spec, idx)
+
+    if template_hash(template) != mapping["template_sha256"]:
+        raise Invalid(
+            "template_drift", "template", "content differs from the reviewed mapping"
+        )
 
 
 def _validate_template_table(tbl_tmpl: Any, tbl_spec: dict, idx: int) -> None:

@@ -479,3 +479,22 @@ def test_first_witness(tmp_path):
         f["available_at"] == CASE["retrieved_at"] and f["filed_on"] == "2024-04-02"
         for f in _facts(out)
     )
+
+
+def test_unreviewed_template_content(tmp_path):
+    def edit(obj):
+        obj["tabulky"][0]["riadky"][0]["nazov"] = {"sk": "Changed meaning"}
+        return obj
+
+    rc, out = _run(tmp_path, _mutate(tmp_path, "template.json", edit))
+    assert rc == 2 and not _facts(out)
+    assert _quarantine(out)[0]["reason"] == "template_drift"
+
+
+def test_reordered_template_keys(tmp_path):
+    def edit(obj):
+        return dict(reversed(obj.items()))
+
+    rc, out = _run(tmp_path, _mutate(tmp_path, "template.json", edit))
+    assert rc == 0 and len(_facts(out)) == 40
+    assert {f["mapping_version"] for f in _facts(out)} == {"sk-699-v2"}

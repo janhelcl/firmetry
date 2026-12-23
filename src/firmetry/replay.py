@@ -66,6 +66,11 @@ def _load_mapping() -> dict[str, Any]:
     return json.loads(files("firmetry").joinpath("sk-699.json").read_text("utf-8"))
 
 
+def bundle_hash(hashes: dict[str, str]) -> str:
+    """Identify a source version from the raw SHA-256 of each bundle member."""
+    return hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+
+
 def _load_bundle(input_dir: Path) -> tuple[dict, dict, dict, dict, str, dict]:
     parts = {}
     hashes = {}
@@ -73,13 +78,12 @@ def _load_bundle(input_dir: Path) -> tuple[dict, dict, dict, dict, str, dict]:
         data = (input_dir / f"{name}.json").read_bytes()
         hashes[name] = hashlib.sha256(data).hexdigest()
         parts[name] = json.loads(data)
-    raw = json.dumps(hashes, sort_keys=True).encode()
     return (
         parts["entity"],
         parts["filing"],
         parts["report"],
         parts["template"],
-        hashlib.sha256(raw).hexdigest(),
+        bundle_hash(hashes),
         hashes,
     )
 

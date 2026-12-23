@@ -6,27 +6,23 @@ import hashlib
 import json
 from collections import Counter
 from datetime import UTC, date, datetime
-from decimal import localcontext
 from pathlib import Path
 from typing import Any
 
 from firmetry.replay import (
     _CHECK_SCHEMA,
     _FACT_SCHEMA,
+    _load_mapping,
     _write_parquet,
-    parse,
     revision,
 )
 
 from .registry import current_objects
+from .sk_reports import inspect_reports
 
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _obj_hash(obj: dict[str, Any]) -> str:
-    return _sha256(json.dumps(obj, sort_keys=True, default=str).encode())
 
 
 class _Coverage:
@@ -68,129 +64,57 @@ class _Coverage:
 def normalize(input_dir: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
-    objects = current_objects(input_dir)
-    entities = objects.get("entity", {})
-    filings = objects.get("filing", {})
-    reports = objects.get("report", {})
-    templates = objects.get("template", {})
+    state = json.loads((input_dir / "manifest.json").read_text())
+    objects = current_objects(input_dir, manifest=state)
+    entities = objects["entity"]
+    reports = objects["report"]
 
     coverage = _Coverage()
     all_facts: list[dict[str, Any]] = []
     all_checks: list[dict[str, Any]] = []
     quarantine_records: list[dict[str, Any]] = []
     source_hashes: dict[str, str] = {}
-    state = json.loads((input_dir / "manifest.json").read_text())
     now = datetime.now(UTC).isoformat()
-    first_seen = {}
-    for log in state["log"]:
-        if log["status"] == 200:
-            first_seen.setdefault(log["sha256"], log["timestamp"])
     lags = []
     skipped = Counter()
-    with localcontext() as ctx:
-        ctx.prec = 50
-
-        for rid_str, report in reports.items():
-            rid = int(rid_str)
-            report_hash = _obj_hash(report)
-
-            # --- locate linked objects ---
-            filing = filings.get(report.get("idUctovnejZavierky"), {})
-            eid = filing.get("idUJ")
-            entity = entities.get(eid, {})
-            tid_raw = report.get("idSablony", report.get("template_id"))
-            tid = int(tid_raw) if tid_raw is not None else None
-            template = templates.get(tid, {}) if tid is not None else {}
-
-            ico = str(entity.get("ico", ""))
-            firm_id = f"SK:{ico}" if ico else f"SK:{eid}"
-            template_id = str(tid) if tid is not None else "unknown"
-            coverage.record_report(template_id, filing.get("obdobieDo"), firm_id)
-            if not filing or not entity:
-                skipped["unrelated"] += 1
-                continue
-            if (
-                filing.get("typ") != "Riadna"
-                or filing.get("konsolidovana") is not False
-            ):
-                skipped["scope"] += 1
-                continue
-            if report.get("pristupnostDat") != "Verejné":
-                skipped["inaccessible"] += 1
-                continue
-            if not report.get("obsah"):
-                skipped["attachment_only" if report.get("prilohy") else "omitted"] += 1
-                continue
-            coverage.record_result(eligible_reports=1)
-
-            # --- template support check ---
-            if tid != 699 or not template:
-                coverage.record_result(
-                    unsupported_templates=1,
-                    quarantined_reports=1,
-                )
-                quarantine_records.append(
-                    {
-                        "object_id": f"report:{rid}",
-                        "object_hash": report_hash,
-                        "reason": "unsupported_template",
-                        "field": f"idSablony={tid}",
-                        "detail": "Template not found in cache",
-                    }
-                )
-                continue
-
-            # --- build bundle and parse ---
-            bundle = {
-                "entity": entity,
-                "filing": filing,
-                "report": report,
-                "template": template,
-            }
-            digest = _obj_hash(bundle)
-            source_hashes[f"report:{rid}"] = digest
-            cache = state["hash_index"]
-            stamp = max(
-                first_seen[cache[k][str(obj["id"])]["sha256"]]
-                for k, obj in bundle.items()
+    for result in inspect_reports(objects, state):
+        report = result.bundle["report"]
+        filing = result.bundle["filing"]
+        entity = result.bundle["entity"]
+        firm_id = f"SK:{entity.get('ico') or filing.get('idUJ')}"
+        coverage.record_report(
+            str(report.get("idSablony", "unknown")), filing.get("obdobieDo"), firm_id
+        )
+        if result.skip:
+            skipped[result.skip] += 1
+            continue
+        coverage.record_result(eligible_reports=1)
+        if result.digest:
+            source_hashes[f"report:{report['id']}"] = result.digest
+        if result.quarantine:
+            coverage.record_result(quarantined_reports=1)
+            quarantine_records.extend(result.quarantine)
+            if result.disposition == "unsupported_template":
+                coverage.record_result(unsupported_templates=1)
+        if result.facts:
+            coverage.record_firm_history(firm_id)
+            lags.append(
+                (
+                    date.fromisoformat(filing["datumPodania"])
+                    - date.fromisoformat(filing["obdobieDo"] + "-31")
+                ).days
             )
-            facts, checks, quarantine = parse(
-                bundle, digest, datetime.fromtimestamp(stamp, UTC).isoformat()
-            )
-            if any(c["result"] == "fail" for c in checks):
-                quarantine.append(
-                    {
-                        "object_id": rid,
-                        "object_hash": digest,
-                        "field": "checks",
-                        "reason": "reconciliation",
-                        "detail": "failed check",
-                    }
-                )
-            elif facts:
-                coverage.record_firm_history(firm_id)
-                lags.append(
-                    (
-                        date.fromisoformat(filing["datumPodania"])
-                        - date.fromisoformat(filing["obdobieDo"] + "-31")
-                    ).days
-                )
-                all_facts.extend(facts)
-            all_checks.extend(checks)
-            quarantine_records.extend(quarantine)
-
-            # --- tally check results ---
-            check_tally: dict[str, int] = Counter()
-            for chk in checks:
-                result = str(chk.get("result", "unknown"))
-                check_tally[result] += 1
-            coverage.record_result(
-                facts_emitted=0 if quarantine else len(facts),
-                checks_emitted=len(checks),
-                checks_passed=check_tally.get("pass", 0),
-                checks_failed=check_tally.get("fail", 0),
-                checks_unavailable=check_tally.get("unavailable", 0),
-            )
+            all_facts.extend(result.facts)
+        all_checks.extend(result.checks)
+        tally = Counter(c["result"] for c in result.checks)
+        coverage.record_result(
+            facts_emitted=len(result.facts),
+            checks_emitted=len(result.checks),
+            checks_passed=tally["pass"],
+            checks_failed=tally["fail"],
+            checks_unavailable=tally["unavailable"],
+            checks_rounded=tally["rounded"],
+        )
 
     # --- record firm histories ---
     all_facts = _sort_and_dedup(all_facts)
@@ -227,7 +151,7 @@ def normalize(input_dir: Path, out: Path) -> int:
     coverage_summary = coverage.summary()
     manifest: dict[str, Any] = {
         "schema_version": "1",
-        "mapping_version": "sk-699-v1",
+        "mapping_version": _load_mapping()["version"],
         "code_revision": revision(),
         "source_hashes": source_hashes,
         "config": {},

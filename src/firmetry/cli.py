@@ -33,6 +33,12 @@ def _cmd_sk_fetch(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_sk_audit(args: argparse.Namespace) -> int:
+    from firmetry.sk_audit import audit
+
+    return audit(args.input, args.out)
+
+
 def _cmd_normalize(args: argparse.Namespace) -> int:
     from firmetry.normalize import normalize
 
@@ -124,6 +130,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_fetch.add_argument("--out", required=True, help="Output directory.")
     p_fetch.set_defaults(func=_cmd_sk_fetch)
+
+    p_audit = sk_sub.add_parser(
+        "audit", help="Audit a local Slovak registry cache offline."
+    )
+    p_audit.add_argument(
+        "--input", type=Path, required=True, help="Registry cache directory."
+    )
+    p_audit.add_argument(
+        "--out", type=Path, required=True, help="Audit output directory."
+    )
+    p_audit.set_defaults(func=_cmd_sk_audit)
 
     p_norm = sub.add_parser("normalize", help="Normalize fetched data.")
     p_norm.add_argument("--input", required=True, help="Input directory.")

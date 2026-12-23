@@ -40,16 +40,45 @@ Later applications include peer search, review of unusual accounts and condition
 
 [MIT license](LICENSE) for this repository. Source datasets have their own terms.
 
+## F02 offline source audit
+
+Run the following from the repository root with a fresh `artifacts/sk-fixture` directory path. The builder uses the checked-in synthetic bundle and a simulated registry transport.
+
+```sh
+uv run --locked python tools/build_sk_cache.py
+uv run --locked firmetry sk audit --input artifacts/sk-fixture --out artifacts/sk-audit
+uv run --locked firmetry normalize --input artifacts/sk-fixture --out artifacts/sk-panel
+```
+
+The audit reads the local cache without fetching missing objects. Inspect `artifacts/sk-audit/audit.json` before using the panel. A zero exit code means the audit ran successfully. Check traversal completeness, missing references and report dispositions separately. A company with two submissions for the same year contributes at most one paired year. Only current periods with both observed assets and sales in the same accepted report count.
+
+Mapping `sk-699-v2` pins the entire synthetic template. Changes to JSON key order or whitespace leave the template fingerprint unchanged. A change to row metadata requires review even when the dimensions still match. Replay and normalization now derive matching fact IDs from identical raw bundle bytes. Rebuild previous panels before comparing IDs across versions.
+
+### F02 verification and handoff
+
+The offline commands above produced one paired firm-year, 40 facts and eight passing checks. The local outputs are `artifacts/sk-audit/audit.json` and `artifacts/sk-panel/manifest.json`. Both consumers verify the current object IDs and raw SHA-256 digests against one manifest snapshot. A corrupt object stops the run. The audit counts distinct missing child IDs by kind, including references to deleted objects.
+
+```sh
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+uv run --locked --extra research pytest -q
+uv build --wheel --out-dir artifacts/sk-wheel
+```
+
+Ruff and the wheel build passed. The isolated suite passed 169 tests and skipped three optional research modules. With research dependencies, all 207 tests passed. The next F02 step is an opt-in comparison of one public 699 report with its source, including the header roles, units and comparative period. No live registry or reviewed Czech source was used for this audit.
+
 ## F02 registry pilot
 
 The fetch command contacts RÚZ. Use a separate output directory for each pilot. Repeat a capped invocation to resume its queue. Every HTTP attempt consumes budget. A completed traversal advances its feed watermark. The Python `fetch` API also supports `feed="filing"` and `feed="report"`.
 
 ```sh
 uv run firmetry sk fetch --since 2024-01-01 --max-entities 25 --max-requests 150 --out artifacts/sk
+uv run firmetry sk audit --input artifacts/sk --out artifacts/pilot-audit
 uv run firmetry normalize --input artifacts/sk --out artifacts/panel
 ```
 
-Only mocked HTTP and the synthetic template layout have been verified. Inspect completeness and quarantine before use. The normalizer excludes failed reconciliations. A reviewed API header and unit mapping, template hash pin, microenterprise forms, and nonfinancial population audit remain prerequisites for a real cohort.
+Only mocked HTTP and the synthetic template layout have been verified. Inspect completeness and quarantine before use. The normalizer excludes failed reconciliations. A reviewed API header and unit mapping, live template hash pin, microenterprise forms, and nonfinancial population audit remain prerequisites for a real cohort.
 
 ## F03 synthetic Czech profiles
 
