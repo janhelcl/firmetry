@@ -68,6 +68,7 @@ def _cmd_sk_collect(args: argparse.Namespace) -> int:
         args.to_year,
         args.max_requests,
         args.out,
+        rps=args.rps,
     )
 
 
@@ -235,6 +236,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_collect.add_argument(
         "--max-requests", type=int, required=True, help="Request budget for this run."
+    )
+    p_collect.add_argument(
+        "--rps", type=float, default=1.0, help="Requests per second."
     )
     p_collect.add_argument("--out", type=Path, required=True)
     p_collect.set_defaults(func=_cmd_sk_collect)

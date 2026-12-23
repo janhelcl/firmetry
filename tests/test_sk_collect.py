@@ -443,7 +443,7 @@ def test_cli_collect(tmp_path, monkeypatch):
     out = tmp_path / "collection"
     captured: dict = {}
 
-    def fake_collect(sample, idx, from_year, to_year, max_requests, dest):
+    def fake_collect(sample, idx, from_year, to_year, max_requests, dest, *, rps=1.0):
         captured.update(
             sample=sample,
             index=idx,
@@ -451,6 +451,7 @@ def test_cli_collect(tmp_path, monkeypatch):
             to_year=to_year,
             max_requests=max_requests,
             out=dest,
+            rps=rps,
         )
         return 0
 
@@ -479,7 +480,10 @@ def test_cli_collect(tmp_path, monkeypatch):
         "to_year": 2025,
         "max_requests": 500,
         "out": out,
+        "rps": 1.0,
     }
+    assert main(args + ["--rps", "2"]) == 0
+    assert captured["rps"] == 2.0
     # A missing sidecar fails validation before any network access.
     monkeypatch.undo()
     index.with_name(index.name + ".json").unlink()
