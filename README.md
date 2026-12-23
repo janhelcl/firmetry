@@ -139,12 +139,12 @@ The synthetic sample yielded one usable sales label in 2023 and none in 2024 acr
 The [Slovak RPO](https://rpo.minv.sk/new/) publishes [initial export files](https://frkqbrydxwdp.compat.objectstorage.eu-frankfurt-1.oraclecloud.com/susr-rpo/?prefix=batch-init/). The [API schema copy](https://github.com/bratislava/susr-rpo-openapi-schema/blob/master/susrRpoOpenAPISpec.json) describes the bulk format and earlier licensing terms. Check current permitted use and attribution before approving a frame. Keep the original compressed files under ignored `data/sk/rpo/`.
 
 ```sh
-uv run --locked python tools/prepare_sk_review.py --input data/sk/rpo/init_2026-12-05_001.json.gz --out artifacts/rpo-review
+uv run --locked python tools/prepare_sk_review.py --input data/sk/rpo --out artifacts/rpo-screen-v3-2026-12-05
 ```
 
-This offline screen writes `queue.csv` with source line numbers and an export digest in `manifest.json`. It selects records without a termination date, with domestic private nonfinancial sector code 11002, an entry date by the export date and one active eight-digit identifier. Its provisional CL010579 division mapping covers manufacturing 10–33, trade 46–47 and selected services 49–53, 55–56, 58–63, 69, 71–75 and 77–82. It excludes other sectors and unknown codes.
+This offline screen writes `queue.csv` with source line numbers and an export digest in `manifest.json`. It selects records without a termination date, with domestic private nonfinancial sector code 11002, an entry date by the export date and one active eight-digit identifier. Its provisional CL010579 division mapping covers manufacturing 10–33, trade 46–47 and selected services 49–53, 55–56, 58–63, 69, 71–75 and 77–82. It excludes other sectors and unknown codes. Duplicate IČOs across the 23 shards collapse when their records agree and are dropped when they conflict.
 
-A single shard is order-biased. For the pilot, cover every shard at one vintage, resolve duplicate identifiers, review inconsistent records and verify standalone status independently. A stakeholder count cannot establish independence. No employee counts are inferred. Both evidence and standalone flags stay unknown. The queue is a review aid and cannot be passed directly to the sampler. Keep RPO record IDs separate from RÚZ entity IDs.
+The approved review gate is rules-only, with no per-record audit. Under it the screen derives `standalone` from the legal form valid at the export date: the branch and unit forms (002, 005, 332, 501, 514, 521 in CL000056) mark a record not standalone, any other current form marks it standalone, and a record without a current form stays unknown. `evidence` is always yes because every row carries a shard and line locator back into the export. No employee counts exist in RPO and none are inferred. The 2026-12-05 export queued 220,211 unique IČOs, all standalone-yes: branch-form records exist in the export but none carry sector code 11002, so the sector filter already removed them. The rules-only gate is a documented deviation from the per-record review `docs/discovery.md` describes; the queue still cannot skip the frame step below. Keep RPO record IDs separate from RÚZ entity IDs.
 
 ### Prepare the draw offline
 
@@ -158,10 +158,15 @@ Use unique eight-digit identifiers. The four flags take `yes`, `no` or `unknown`
 
 Supply metadata JSON with `source`, `permitted_use`, `frame_date`, `employee_vintage` and `industry_crosswalk`. Use dates in YYYY-MM-DD format and an employee vintage no later than the frame date. Map every input industry label to `manufacturing`, `trade` or `services` in the crosswalk object. The source and eligibility assertions require human review.
 
+Under the rules-only gate, `tools/build_sk_reviewed.py` maps the screened queue onto this table: `private` and `nonfinancial` come from sector code 11002 (Národné súkromné nefinančné korporácie), `standalone` and `evidence` pass through from the screen, `employees` stays blank and every queued row keeps a known entry date with no recorded exit.
+
 ```sh
+uv run --locked python tools/build_sk_reviewed.py --queue artifacts/rpo-screen-v3-2026-12-05/queue.csv --out data/sk/reviewed.csv
 uv run --locked python -m firmetry.sk_frame --evidence data/sk/reviewed.csv --metadata data/sk/frame_metadata.json --out artifacts/frame
 uv run --locked firmetry sk sample --frame artifacts/frame/frame.csv --seed 17 --per-stratum 250 --out artifacts/draw
 ```
+
+The 2026-12-23 run used `artifacts/rpo-screen-v3-2026-12-05`, `data/sk/frame_metadata.json` (frame date 2026-12-23, employee vintage 2026-12-05), `artifacts/frame-v1` and `artifacts/draw-v1`: all 220,211 reviewed firms joined the frame with zero exclusions. Because RPO carries no employee counts, every firm lands in the unknown size band, so the draw is stratified by industry only: seed 17 with 1,000 per industry yielded 3,000 firms (manufacturing 35,382 eligible, trade 40,629, services 144,200, zero shortfall). The size-class split from the 12-stratum plan is recovered after the draw, when RÚZ resolution returns each firm's `velkostOrganizacie`.
 
 Inspect `artifacts/frame/frame.json` for hashes, entries, exits, exclusions and unknowns. Keep it alongside the CSV. Sampling checks its digest of the CSV and freezes the report hash, date and all 12 quota shortfalls in `artifacts/draw/manifest.json`. Legacy reviewed CSVs without an adjacent JSON remain supported. Check the target of 2,000–5,000 distinct firms before proceeding. Never refill a stratum based on filing availability.
 
@@ -178,6 +183,14 @@ COPY (
 ```
 
 Alternatively, obtain IDs for each frozen IČO with the [RÚZ Open API](https://registeruz.sk/cruz-public/home/api). Use `uctovne-jednotky?ico=<eight digits>&zmenene-od=2000-01-01&max-zaznamov=100`, recording the change cutoff as a potential coverage gap. Follow `pokracovat-za-id` with the last ID while `existujeDalsieId` is true. Preserve every distinct pair. Keep failed or unfinished lookups out of the finished index until resolved. Respect the same caching and request limits as collection.
+
+`firmetry sk resolve` automates that API path for a frozen draw: one IČO-scoped search per sampled firm through the persistent registry cache, never descending into filings, then the index CSV and its sidecar written together with the digest, resolution date and completion counts. The resolver re-reads its own output through the collector's index reader before returning.
+
+```sh
+uv run --locked firmetry sk resolve --sample artifacts/draw-v1 --cache artifacts/resolve-v1 --index data/sk/entities.csv --max-requests 500
+```
+
+Repeat with the same draw, cache, index and `--since` to resume a capped run; a changed `--since` or draw raises instead of resuming. An index written by a capped run is marked `"complete": false` in its sidecar.
 
 Record the source and dates in `data/sk/entities.csv.json`. Replace the example values and paste the digest from `sha256sum data/sk/entities.csv`.
 
@@ -212,7 +225,7 @@ OMP_NUM_THREADS=1 uv run --locked --extra research pytest -q
 uv build --wheel --out-dir artifacts/d01-wheel
 ```
 
-Ruff and the wheel build passed. The isolated suite passed 287 tests with three optional modules skipped. The research suite passed 325 tests. Synthetic tests include byte-identical resumed and uninterrupted collection reports. No reviewed frame or index was available for a live draw or request estimate. D02 can proceed on synthetic layouts while the real D01 sample remains pending.
+Ruff and the wheel build passed. The isolated suite passed 358 tests with three optional skips. The research suite passed 396 tests. The rules-only queue of 220,211 unique IČOs mapped onto the reviewed table; frame v1 holds all of them with zero exclusions and the frozen draw v1 is 3,000 firms (seed 17, 1,000 per industry). `sk resolve` is implemented and tested but has not yet run against the live RÚZ API. The next steps are a capped resolution batch, then a capped targeted collection of 2019–2025 statements.
 
 ## D02 offline statement discovery
 

@@ -45,6 +45,19 @@ def _cmd_sk_sample(args: argparse.Namespace) -> int:
     return sample(args.frame, args.out, seed=args.seed, per_stratum=args.per_stratum)
 
 
+def _cmd_sk_resolve(args: argparse.Namespace) -> int:
+    from firmetry.sk_resolve import resolve
+
+    return resolve(
+        args.sample,
+        args.cache,
+        args.index,
+        args.max_requests,
+        since=args.since,
+        rps=args.rps,
+    )
+
+
 def _cmd_sk_collect(args: argparse.Namespace) -> int:
     from firmetry.sk_collect import collect
 
@@ -181,6 +194,29 @@ def _build_parser() -> argparse.ArgumentParser:
     p_sample.add_argument("--per-stratum", type=int, required=True)
     p_sample.add_argument("--out", type=Path, required=True)
     p_sample.set_defaults(func=_cmd_sk_sample)
+
+    p_resolve = sk_sub.add_parser(
+        "resolve", help="Resolve drawn IČOs to RÚZ entity IDs (D01)."
+    )
+    p_resolve.add_argument(
+        "--sample", type=Path, required=True, help="Frozen draw directory."
+    )
+    p_resolve.add_argument(
+        "--cache", type=Path, required=True, help="Registry fetch cache directory."
+    )
+    p_resolve.add_argument(
+        "--index", type=Path, required=True, help="Output ico,entity_id CSV."
+    )
+    p_resolve.add_argument(
+        "--max-requests", type=int, required=True, help="Request budget for this run."
+    )
+    p_resolve.add_argument(
+        "--since", default="2000-01-01", help="Search change date (YYYY-MM-DD)."
+    )
+    p_resolve.add_argument(
+        "--rps", type=float, default=1.0, help="Requests per second."
+    )
+    p_resolve.set_defaults(func=_cmd_sk_resolve)
 
     p_collect = sk_sub.add_parser(
         "collect", help="Collect filings for a frozen draw (D01)."

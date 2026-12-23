@@ -5,6 +5,15 @@ screens every record and merges the review queues into one CSV. Duplicate
 IČOs across shards collapse when their records agree and are dropped and
 counted when they conflict. Row locators (shard, line) point back at the
 source export; no personal data leaves the screen.
+
+Review rules (approved rules-only gate, no per-record audit):
+
+- ``standalone`` comes from the legal form valid at the export date: the
+  branch/unit forms in ``BRANCH_UNIT_FORMS`` mark a record as not
+  standalone, any other current form marks it standalone, and a record
+  without a current form stays unknown.
+- ``evidence`` is always "yes": every queued row carries a shard and line
+  locator back into the source export.
 """
 
 import argparse
@@ -31,6 +40,13 @@ QUEUE_FIELDS = [
     "evidence",
 ]
 
+# CL000056 legal forms that denote a branch or organizational unit rather
+# than a standalone accounting entity (data/sk/codelists/pravne-formy.json):
+# 002 organizačná zložka podniku, 005 org. zložka cudzej osoby,
+# 332 org. zložka príspevkovej organizácie, 501 odštepný závod v OR,
+# 514 oblastný závod poisťovne, 521 samostatná prevádzkareň OÚ.
+BRANCH_UNIT_FORMS = frozenset({"002", "005", "332", "501", "514", "521"})
+
 
 def _industry(code: str) -> str | None:
     if not re.fullmatch("[0-9]{4}", code):
@@ -49,6 +65,20 @@ def _industry(code: str) -> str | None:
     ):
         return "services"
     return None
+
+
+def _standalone(record: dict, vintage: str) -> str:
+    """Classify a record from its legal form valid at the export date."""
+    current = [
+        (form.get("validFrom", ""), form["value"]["code"])
+        for form in record.get("legalForms") or []
+        if form.get("value", {}).get("codelistCode") == "CL000056"
+        and form.get("validFrom", "") <= vintage < (form.get("validTo") or "9999-12-31")
+    ]
+    if not current:
+        return "unknown"
+    _, code = max(current)
+    return "no" if code in BRANCH_UNIT_FORMS else "yes"
 
 
 def _screen(record: dict, vintage: str) -> tuple[str, dict]:
@@ -81,8 +111,8 @@ def _screen(record: dict, vintage: str) -> tuple[str, dict]:
         "esa": esa["code"],
         "inconsistency": record.get("containsInconsistency"),
         "stakeholders": len(record.get("stakeholders", [])),
-        "standalone": "unknown",
-        "evidence": "unknown",
+        "standalone": _standalone(record, vintage),
+        "evidence": "yes",
     }
 
 
@@ -165,8 +195,17 @@ def prepare(source: Path, out: Path) -> dict:
         for ico in sorted(merged):
             writer.writerow(merged[ico])
     manifest = {
-        "version": "rpo-review-v2",
+        "version": "rpo-review-v3",
         "export_date": next(iter(vintages)),
+        "rules": {
+            "gate": "rules-only review, no per-record audit (approved deviation)",
+            "standalone": (
+                "legal form valid at export date; branch/unit forms "
+                f"{sorted(BRANCH_UNIT_FORMS)} -> no, other current form -> yes, "
+                "no current form -> unknown"
+            ),
+            "evidence": "always yes; every row carries a shard and line locator",
+        },
         "files": files,
         "counts": dict(sorted(counts.items())),
         "deduplication": {
