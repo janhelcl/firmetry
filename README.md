@@ -8,7 +8,7 @@ Firmetry is a research project to learn a reusable, probabilistic model of priva
 
 [Slovak data discovery](docs/discovery.md) comes first. Sample 2,000–5,000 firms independently of filing availability and profile every statement line on forms 699 and 687 for 2019–2025. Compare strict sales, exact recovery, blank-as-zero sensitivity and reported turnover. Review disagreements against source documents and publish coverage and a decision for each learning task.
 
-The existing sampler freezes a draw and the offline audit measures strict coverage in a cache. Targeted collection, full-line profiling and the discovery report are planned work. The next modeling milestone is a real Slovak baseline for a supported task.
+The existing sampler freezes a draw, targeted collection resolves it against the registry cache and the offline audit measures strict coverage. Full-line profiling and the discovery report are planned work. The next modeling milestone is a real Slovak baseline for a supported task.
 
 ## Downstream sales experiment
 
@@ -131,6 +131,76 @@ Ruff and the wheel build passed. The isolated suite passed 247 tests with three 
 The synthetic sample yielded one usable sales label in 2023 and none in 2024 across three firms. The two unreviewed caches contained three and 18 distinct usable identifiers respectively. Neither cache yielded a complete label in 2021–2025. In 2025, the second cache had one firm without a matching report, 15 with no valid report and two with incomplete sales. Both lacked goods sales and one also lacked combined product and service sales. The first cache was capped. These results cannot estimate population coverage.
 
 [D01](docs/discovery.md#d01--draw-and-collect-the-sample) specifies how to move from this cache diagnostic to a frozen draw and targeted collection.
+
+## D01 frame and targeted collection
+
+### Prepare the draw offline
+
+Use reviewed company evidence independent of account availability. Keep it under ignored `data/sk/` and retain the supporting records keyed by IČO. The review CSV header is
+
+```csv
+ico,industry,employees,private,standalone,nonfinancial,entry_date,exit_date,evidence
+```
+
+Use unique eight-digit identifiers. The four flags take `yes`, `no` or `unknown`. Only four affirmative answers qualify. The evidence flag confirms that a reviewer checked the supporting records. A blank employee count goes into the unknown band. Counts above 249 are excluded. Use ISO dates. An empty exit means no recorded exit. Use `unknown` when exit status is uncertain. Entry must be known and on or before the frame date. Exiting on or before that date excludes the firm, which introduces survivorship bias.
+
+Supply metadata JSON with `source`, `permitted_use`, `frame_date`, `employee_vintage` and `industry_crosswalk`. Use dates in YYYY-MM-DD format and an employee vintage no later than the frame date. Map every input industry label to `manufacturing`, `trade` or `services` in the crosswalk object. The source and eligibility assertions require human review.
+
+```sh
+uv run --locked python -m firmetry.sk_frame --evidence data/sk/reviewed.csv --metadata data/sk/frame_metadata.json --out artifacts/frame
+uv run --locked firmetry sk sample --frame artifacts/frame/frame.csv --seed 17 --per-stratum 250 --out artifacts/draw
+```
+
+Inspect `artifacts/frame/frame.json` for hashes, entries, exits, exclusions and unknowns. Keep it alongside the CSV. Sampling checks its digest of the CSV and freezes the report hash, date and all 12 quota shortfalls in `artifacts/draw/manifest.json`. Legacy reviewed CSVs without an adjacent JSON remain supported. Check the target of 2,000–5,000 distinct firms before proceeding. Never refill a stratum based on filing availability.
+
+### Import the registry index
+
+Use a dated, reviewed RÚZ entity snapshot covering the frame date. Confirm its coverage with the provider and preserve its release identifier and scope locally. For a snapshot with string columns `ico` and `id`, run this DuckDB query in the repository root to produce the local index.
+
+```sql
+COPY (
+  SELECT DISTINCT ico, id AS entity_id
+  FROM read_csv('data/sk/registry.csv', header=true, all_varchar=true)
+  ORDER BY ico, entity_id
+) TO 'data/sk/entities.csv' (HEADER, DELIMITER ',');
+```
+
+Alternatively, obtain IDs for each frozen IČO with the [RÚZ Open API](https://registeruz.sk/cruz-public/home/api). Use `uctovne-jednotky?ico=<eight digits>&zmenene-od=2000-01-01&max-zaznamov=100`, recording the change cutoff as a potential coverage gap. Follow `pokracovat-za-id` with the last ID while `existujeDalsieId` is true. Preserve every distinct pair. Keep failed or unfinished lookups out of the finished index until resolved. Respect the same caching and request limits as collection.
+
+Record the source and dates in `data/sk/entities.csv.json`. Replace the example values and paste the digest from `sha256sum data/sk/entities.csv`.
+
+```json
+{
+  "source": "Reviewed RÚZ snapshot, release identifier",
+  "vintage": "2026-12-20",
+  "frame_date": "2026-11-30",
+  "sha256": "<64 lowercase hexadecimal digits>"
+}
+```
+
+The collector verifies the digest and requires vintage on or after the declared frame date. It checks the date against the draw when available. Dates alone cannot prove full coverage. Duplicate pairs and conflicting owners of one ID fail validation. Multiple IDs for one IČO remain ambiguous.
+
+### Run a bounded live batch
+
+```sh
+uv run --locked firmetry sk collect --sample artifacts/draw --index data/sk/entities.csv --from-year 2019 --to-year 2025 --max-requests 500 --out artifacts/collection
+```
+
+The collector verifies entity identity and follows filing links, selecting reports by fiscal period end. The cache works with `sk audit`, `sk coverage` and `normalize`. Out-of-range reports are intentionally absent. Use the per-firm outcomes in `collection.json` to assess retrieval. The manifest's `complete` flag only means the queue drained. Check `incomplete` for missing or inconsistent links, `fetch_error` for failed requests and `provisional` for pending work. Review `no_index_entry`, `ambiguous_index`, `identity_mismatch`, `tombstone` and `not_found` separately. Only a verified search without in-range filings yields `no_filings`. A `collected` firm still needs statement validation.
+
+Each invocation has its own cap. Repeat the command with the same draw, index, metadata, years and output path to resume. Each attempt counts, with up to three retries per transient failure across batches. Use cumulative attempts divided by finished unique matches for an initial requests-per-firm estimate. Report partial-firm overhead and failures separately. Keep feed traversal in a different directory.
+
+### D01 verification and handoff
+
+```sh
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+OMP_NUM_THREADS=1 uv run --locked --extra research pytest -q
+uv build --wheel --out-dir artifacts/d01-wheel
+```
+
+Ruff and the wheel build passed. The isolated suite passed 287 tests with three optional modules skipped. The research suite passed 325 tests. Synthetic tests include byte-identical resumed and uninterrupted collection reports. No reviewed frame or index was available for a live draw or request estimate. D02 can proceed on synthetic layouts while the real D01 sample remains pending.
 
 ## F03 synthetic Czech profiles
 

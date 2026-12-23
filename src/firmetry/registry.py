@@ -121,41 +121,24 @@ def _is_tombstone(obj: dict) -> bool:
     return obj.get("stav") == "ZMAZANÉ"
 
 
-def fetch(
+def _drain(
     out: Path,
-    since: str,
-    max_entities: int,
+    manifest: dict,
+    queue: deque,
+    visited_set: set[str],
     max_requests: int,
+    transport: Callable,
+    clock: Callable[[], float],
+    sleep: Callable[[float], None],
+    rps: float,
     *,
-    transport: Callable | None = None,
-    clock: Callable[[], float] = time.time,
-    sleep: Callable[[float], None] = time.sleep,
-    rps: float = 1.0,
-    feed: str = "entity",
-) -> dict:
-    """Fetch objects from RÚZ API with persistent queue and atomic manifest."""
-    transport = transport or http_transport
-    date.fromisoformat(since)
-    if feed not in KINDS[:3] or min(max_entities, max_requests, rps) <= 0:
-        raise ValueError("invalid feed or budget")
-    out.mkdir(parents=True, exist_ok=True)
-    manifest = _load_manifest(out)
-    if not manifest["queue"]:
-        manifest.update(
-            run_start=clock(),
-            since=since,
-            feed=feed,
-            visited=[],
-            queue=[{"kind": feed, "page": True, "since": since}],
-        )
-    elif (manifest["since"], manifest["feed"]) != (since, feed):
-        raise ValueError("resume the pending traversal before changing feed or date")
-    manifest.update(complete=False, requests_used=0)
-    visited_set = set(manifest["visited"])
-    queue = deque(manifest["queue"])
+    max_entities: int | None = None,
+    children_of: Callable[[str, dict, dict], list[dict]] | None = None,
+    skip_failed: bool = False,
+) -> None:
+    """Run the persistent queue until empty, capped or a hard error."""
     entity_count = 0
-    retries = 0
-    _save_manifest(out, manifest)
+    next_delay = None
     while queue:
         task = queue[0]
         tkey = _task_key(task)
@@ -163,11 +146,21 @@ def fetch(
             queue.popleft()
             continue
         if manifest["requests_used"] >= max_requests or (
-            task["kind"] == "entity" and entity_count >= max_entities
+            max_entities is not None
+            and task["kind"] == "entity"
+            and entity_count >= max_entities
         ):
             break
         kind = task["kind"]
         url, params = _build_url(kind, task)
+        retries = task.get("retries", 0)
+        if retries:
+            sleep(
+                next_delay
+                if next_delay is not None
+                else max(0, task["retry_at"] - clock())
+            )
+            next_delay = None
         ts = clock()
 
         try:
@@ -191,27 +184,40 @@ def fetch(
             "api_version": api_version,
         }
         log_entry["sha256"] = digest
+        if task.get("ico"):
+            log_entry["ico"] = task["ico"]
         manifest["log"].append(log_entry)
+        if status != 200:
+            transient = status in (0, 429) or status >= 500
+            if transient and retries < MAX_RETRIES:
+                after = headers.get("Retry-After", headers.get("retry-after", "0"))
+                try:
+                    delay = float(after)
+                except ValueError:
+                    try:
+                        delay = parsedate_to_datetime(after).timestamp() - clock()
+                    except (ValueError, TypeError, OverflowError):
+                        delay = 0
+                next_delay = max(delay, 2**retries + random.random())
+                task.update(retries=retries + 1, retry_at=clock() + next_delay)
+            elif skip_failed:
+                queue.popleft()
+                visited_set.add(tkey)
+                manifest["visited"] = list(visited_set)
+            else:
+                task.pop("retries", None)
+                task.pop("retry_at", None)
+                _save_manifest(out, manifest)
+                break
+            manifest["queue"] = list(queue)
+            _save_manifest(out, manifest)
+            sleep(1 / rps)
+            continue
         _save_manifest(out, manifest)
         sleep(1 / rps)
-        if status != 200:
-            if (
-                status not in (0, 429)
-                and status < 500
-                or retries >= MAX_RETRIES
-                or manifest["requests_used"] >= max_requests
-            ):
-                break
-            after = headers.get("Retry-After", "0")
-            try:
-                delay = float(after)
-            except ValueError:
-                delay = parsedate_to_datetime(after).timestamp() - clock()
-            sleep(max(delay, 2**retries + random.random()))
-            retries += 1
-            continue
-        retries = 0
         obj = json.loads(body)
+        task.pop("retries", None)
+        task.pop("retry_at", None)
         queue.popleft()
         visited_set.add(tkey)
         if task.get("page"):
@@ -229,16 +235,126 @@ def fetch(
             hi[obj_id] = {"sha256": digest, "ts": ts, "tombstone": _is_tombstone(obj)}
             entity_count += int(kind == "entity")
             if not _is_tombstone(obj):
-                queue.extendleft(reversed(_extract_children(kind, obj)))
+                kids = (
+                    children_of(kind, obj, task)
+                    if children_of is not None
+                    else _extract_children(kind, obj)
+                )
+                queue.extendleft(reversed(kids))
         manifest["visited"] = list(visited_set)
         manifest["queue"] = list(queue)
         _save_manifest(out, manifest)
+
+
+def fetch(
+    out: Path,
+    since: str,
+    max_entities: int,
+    max_requests: int,
+    *,
+    transport: Callable | None = None,
+    clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+    rps: float = 1.0,
+    feed: str = "entity",
+) -> dict:
+    """Fetch objects from RÚZ API with persistent queue and atomic manifest."""
+    transport = transport or http_transport
+    date.fromisoformat(since)
+    if feed not in KINDS[:3] or min(max_entities, max_requests, rps) <= 0:
+        raise ValueError("invalid feed or budget")
+    out.mkdir(parents=True, exist_ok=True)
+    manifest = _load_manifest(out)
+    if manifest.get("config") is not None:
+        raise ValueError("cannot mix targeted collection and feed traversal")
+    if not manifest["queue"]:
+        manifest.update(
+            run_start=clock(),
+            since=since,
+            feed=feed,
+            visited=[],
+            queue=[{"kind": feed, "page": True, "since": since}],
+        )
+    elif (manifest["since"], manifest["feed"]) != (since, feed):
+        raise ValueError("resume the pending traversal before changing feed or date")
+    manifest.update(complete=False, requests_used=0)
+    visited_set = set(manifest["visited"])
+    queue = deque(manifest["queue"])
+    _save_manifest(out, manifest)
+    _drain(
+        out,
+        manifest,
+        queue,
+        visited_set,
+        max_requests,
+        transport,
+        clock,
+        sleep,
+        rps,
+        max_entities=max_entities,
+    )
     manifest["queue"] = list(queue)
     if not queue:
         manifest["watermarks"][feed] = (
             datetime.fromtimestamp(manifest["run_start"], UTC).date().isoformat()
         )
         manifest["complete"] = True
+    _save_manifest(out, manifest)
+    return manifest
+
+
+def fetch_tasks(
+    out: Path,
+    tasks: list[dict],
+    config: dict,
+    max_requests: int,
+    *,
+    transport: Callable | None = None,
+    clock: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+    rps: float = 1.0,
+    children_of: Callable[[str, dict, dict], list[dict]] | None = None,
+) -> dict:
+    """Fetch targeted objects with the same persistent queue and cache contract.
+
+    ``tasks`` seed the queue on the first run with ``{"kind", "id"}`` entries.
+    ``config`` is stored in the manifest and must match byte-for-byte on every
+    resume; a changed config raises instead of resuming. Terminal failures
+    (non-retryable statuses) pop the task and are recorded in the log, so one
+    missing object never stalls the remaining queue.
+    """
+    transport = transport or http_transport
+    if min(max_requests, rps) <= 0:
+        raise ValueError("invalid budget")
+    out.mkdir(parents=True, exist_ok=True)
+    manifest = _load_manifest(out)
+    if manifest.get("feed") is not None:
+        raise ValueError("cannot mix targeted collection and feed traversal")
+    if manifest.get("config") is None:
+        manifest.update(run_start=clock(), config=config, visited=[], queue=list(tasks))
+    elif manifest["config"] != config:
+        raise ValueError(
+            "resume the pending collection before changing inputs or years"
+        )
+    manifest.update(complete=False, requests_used=0)
+    visited_set = set(manifest["visited"])
+    queue = deque(manifest["queue"])
+    _save_manifest(out, manifest)
+    _drain(
+        out,
+        manifest,
+        queue,
+        visited_set,
+        max_requests,
+        transport,
+        clock,
+        sleep,
+        rps,
+        children_of=children_of,
+        skip_failed=True,
+    )
+    manifest["queue"] = list(queue)
+    manifest["complete"] = not queue
     _save_manifest(out, manifest)
     return manifest
 

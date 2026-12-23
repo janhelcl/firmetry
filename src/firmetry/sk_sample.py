@@ -50,11 +50,27 @@ def read_sample(data: bytes) -> dict[str, tuple[str, str]]:
     return _parse(data, "size_band")
 
 
+def read_frozen_sample(directory: Path) -> tuple[dict[str, tuple[str, str]], str]:
+    """Load a frozen sample directory, verifying its digest.
+
+    Returns the firm-to-stratum mapping and the sample.csv SHA-256.
+    """
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    payload = (directory / "sample.csv").read_bytes()
+    sample_hash = sha256(payload).hexdigest()
+    if not isinstance(manifest, dict) or sample_hash != manifest.get("sample_sha256"):
+        raise ValueError("Sample digest differs from the frozen manifest")
+    return read_sample(payload), sample_hash
+
+
 def sample(frame: Path, out: Path, *, seed: int, per_stratum: int) -> int:
     if per_stratum < 1:
         raise ValueError("Quota must be positive")
     data = frame.read_bytes()
     groups = defaultdict(list)
+    for industry in ("manufacturing", "trade", "services"):
+        for band in BANDS:
+            groups[industry, band] = []
     for ico, stratum in _parse(data, "employees").items():
         groups[stratum].append(ico)
 
@@ -74,6 +90,7 @@ def sample(frame: Path, out: Path, *, seed: int, per_stratum: int) -> int:
                 "size_band": band,
                 "eligible": len(members),
                 "selected": len(chosen),
+                "shortfall": per_stratum - len(chosen),
             }
         )
     payload = stream.getvalue().encode()
@@ -86,6 +103,21 @@ def sample(frame: Path, out: Path, *, seed: int, per_stratum: int) -> int:
         "sample_sha256": sha256(payload).hexdigest(),
         "strata": counts,
     }
+    sidecar = frame.with_suffix(".json")
+    if sidecar != frame and sidecar.is_file():
+        provenance = sidecar.read_bytes()
+        report = json.loads(provenance)
+        if (
+            report.get("algorithm") != "sk-frame-v1"
+            or report.get("provenance", {}).get("frame_sha256")
+            != manifest["frame_sha256"]
+            or not report.get("frame_date")
+        ):
+            raise ValueError("Frame differs from the dated frame manifest")
+        manifest.update(
+            frame_date=report["frame_date"],
+            frame_manifest_sha256=sha256(provenance).hexdigest(),
+        )
     out.mkdir(parents=True, exist_ok=False)
     (out / "sample.csv").write_bytes(payload)
     (out / "manifest.json").write_text(

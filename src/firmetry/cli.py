@@ -45,6 +45,19 @@ def _cmd_sk_sample(args: argparse.Namespace) -> int:
     return sample(args.frame, args.out, seed=args.seed, per_stratum=args.per_stratum)
 
 
+def _cmd_sk_collect(args: argparse.Namespace) -> int:
+    from firmetry.sk_collect import collect
+
+    return collect(
+        args.sample,
+        args.index,
+        args.from_year,
+        args.to_year,
+        args.max_requests,
+        args.out,
+    )
+
+
 def _cmd_sk_coverage(args: argparse.Namespace) -> int:
     from firmetry.sk_pilot import coverage
 
@@ -162,6 +175,27 @@ def _build_parser() -> argparse.ArgumentParser:
     p_sample.add_argument("--per-stratum", type=int, required=True)
     p_sample.add_argument("--out", type=Path, required=True)
     p_sample.set_defaults(func=_cmd_sk_sample)
+
+    p_collect = sk_sub.add_parser(
+        "collect", help="Collect filings for a frozen draw (D01)."
+    )
+    p_collect.add_argument(
+        "--sample", type=Path, required=True, help="Frozen sample directory."
+    )
+    p_collect.add_argument(
+        "--index", type=Path, required=True, help="IČO-to-entity index CSV."
+    )
+    p_collect.add_argument(
+        "--from-year", type=int, required=True, help="First fiscal year."
+    )
+    p_collect.add_argument(
+        "--to-year", type=int, required=True, help="Last fiscal year."
+    )
+    p_collect.add_argument(
+        "--max-requests", type=int, required=True, help="Request budget for this run."
+    )
+    p_collect.add_argument("--out", type=Path, required=True)
+    p_collect.set_defaults(func=_cmd_sk_collect)
 
     p_coverage = sk_sub.add_parser(
         "coverage", help="Measure current sales coverage offline."

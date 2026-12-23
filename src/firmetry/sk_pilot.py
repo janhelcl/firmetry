@@ -8,7 +8,7 @@ from pathlib import Path
 from .registry import MANIFEST_NAME, current_objects
 from .replay import mapping_versions
 from .sk_coverage import summarize
-from .sk_sample import read_sample
+from .sk_sample import read_frozen_sample
 
 
 def coverage(cache: Path, sample: Path | None, years: list[int], out: Path) -> int:
@@ -27,15 +27,7 @@ def coverage(cache: Path, sample: Path | None, years: list[int], out: Path) -> i
             and re.fullmatch("[0-9]{8}", ico)
         }
     else:
-        manifest = json.loads((sample / "manifest.json").read_bytes())
-        path = sample / "sample.csv"
-        payload = path.read_bytes()
-        sample_hash = sha256(payload).hexdigest()
-        if not isinstance(manifest, dict) or sample_hash != manifest.get(
-            "sample_sha256"
-        ):
-            raise ValueError("Sample digest differs from the frozen manifest")
-        selected = read_sample(payload)
+        selected, sample_hash = read_frozen_sample(sample)
     if not selected:
         raise ValueError("No firms with valid identifiers in the requested population")
     report = {
