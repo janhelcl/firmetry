@@ -61,13 +61,17 @@ def _task_key(task: dict) -> str:
     if "id" in task:
         return f"{task['kind']}:{task['id']}"
     if task.get("page"):
-        return f"page:{task['kind']}:{task.get('since', '')}:{task.get('cursor', '')}"
+        key = f"page:{task['kind']}:{task.get('since', '')}:{task.get('cursor', '')}"
+        # IČO-scoped searches keep distinct task keys for distinct identifiers.
+        return key + f"|{task['ico']}" if task.get("ico") else key
     return f"{task['kind']}:feed:{task.get('since', '')}"
 
 
 def _build_url(kind: str, task: dict) -> tuple[str, dict]:
     if task.get("page"):
         params: dict = {"max-zaznamov": str(task.get("page_size", 100))}
+        if task.get("ico"):
+            params["ico"] = task["ico"]
         if task.get("since"):
             params["zmenene-od"] = task["since"]
         if task.get("cursor"):

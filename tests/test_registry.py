@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from firmetry.registry import current_objects, fetch
+from firmetry.registry import current_objects, fetch, fetch_tasks
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -226,6 +227,86 @@ class TestPagination:
                 clock=_fixed_clock(),
                 sleep=_noop_sleep,
             )
+
+
+# ---------------------------------------------------------------------------
+# 2b. IČO-scoped page tasks
+# ---------------------------------------------------------------------------
+
+
+class TestIcoScopedPageTasks:
+    def test_two_ico_searches_keep_distinct_task_keys(self, out_dir: Path) -> None:
+        seen: list[str] = []
+
+        def transport(url: str) -> tuple[int, bytes, dict]:
+            seen.append(url)
+            if "uctovne-jednotky" in url:
+                ico = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["ico"][0]
+                entity_id = "11" if ico == "11111111" else "22"
+                return _ok({"id": [entity_id], "existujeDalsieId": False})
+            if "uctovna-jednotka" in url:
+                eid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["id"][0]
+                return _ok({"id": eid, "ico": "00000000", "stav": "AKTIVNÁ"})
+            return _err(404)
+
+        tasks = [
+            {"kind": "entity", "page": True, "ico": "11111111", "since": "1990-01-01"},
+            {"kind": "entity", "page": True, "ico": "22222222", "since": "1990-01-01"},
+        ]
+        result = fetch_tasks(
+            out_dir,
+            tasks,
+            config={"purpose": "test-ico-pages"},
+            max_requests=20,
+            transport=transport,
+            clock=_fixed_clock(),
+            sleep=_noop_sleep,
+        )
+        assert result["complete"] is True
+        icos = [
+            urllib.parse.parse_qs(urllib.parse.urlparse(u).query).get("ico", [None])[0]
+            for u in seen
+            if "uctovne-jednotky" in u
+        ]
+        assert icos == ["11111111", "22222222"]
+        assert "page:entity:1990-01-01:|11111111" in result["visited"]
+        assert "page:entity:1990-01-01:|22222222" in result["visited"]
+        assert set(current_objects(out_dir)["entity"]) == {11, 22}
+
+    def test_ico_pagination_continuation_keeps_ico(self, out_dir: Path) -> None:
+        pages = [
+            {"id": ["1", "2"], "existujeDalsieId": True},
+            {"id": ["3"], "existujeDalsieId": False},
+        ]
+
+        def transport(url: str) -> tuple[int, bytes, dict]:
+            if "uctovne-jednotky" in url:
+                query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+                assert query["ico"] == ["12345678"]
+                return _ok(pages.pop(0))
+            if "uctovna-jednotka" in url:
+                eid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["id"][0]
+                return _ok({"id": eid, "stav": "AKTIVNÁ"})
+            return _err(404)
+
+        result = fetch_tasks(
+            out_dir,
+            [
+                {
+                    "kind": "entity",
+                    "page": True,
+                    "ico": "12345678",
+                    "since": "1990-01-01",
+                }
+            ],
+            config={"purpose": "test-ico-pagination"},
+            max_requests=20,
+            transport=transport,
+            clock=_fixed_clock(),
+            sleep=_noop_sleep,
+        )
+        assert result["complete"] is True
+        assert set(current_objects(out_dir)["entity"]) == {1, 2, 3}
 
 
 # ---------------------------------------------------------------------------

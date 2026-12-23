@@ -1,4 +1,11 @@
-"""Screen one dated RPO initial export shard for local D01 review."""
+"""Screen dated RPO initial export shards for local D01 review.
+
+Accepts one shard or a directory of shards from a single export vintage,
+screens every record and merges the review queues into one CSV. Duplicate
+IČOs across shards collapse when their records agree and are dropped and
+counted when they conflict. Row locators (shard, line) point back at the
+source export; no personal data leaves the screen.
+"""
 
 import argparse
 import csv
@@ -9,6 +16,20 @@ from collections import Counter
 from datetime import date
 from hashlib import file_digest
 from pathlib import Path
+
+QUEUE_FIELDS = [
+    "shard",
+    "line",
+    "ico",
+    "industry",
+    "entry_date",
+    "nace",
+    "esa",
+    "inconsistency",
+    "stakeholders",
+    "standalone",
+    "evidence",
+]
 
 
 def _industry(code: str) -> str | None:
@@ -65,34 +86,24 @@ def _screen(record: dict, vintage: str) -> tuple[str, dict]:
     }
 
 
-def prepare(source: Path, out: Path) -> dict:
-    """Keep row locators and evidence for review, excluding personal details."""
+def _shard_sources(source: Path) -> list[Path]:
+    if not source.is_dir():
+        return [source]
+    shards = sorted(source.glob("init_*.json.gz"))
+    if not shards:
+        raise ValueError(f"No RPO shards found in {source}")
+    return shards
+
+
+def _screen_shard(source: Path) -> tuple[str, str, Counter, list[tuple[str, dict]]]:
+    """Screen one shard into (sha256, vintage, counts, [(ico, located row)])."""
     with source.open("rb") as stream:
         digest = file_digest(stream, "sha256").hexdigest()
-    counts = Counter()
-    out.mkdir(parents=True, exist_ok=False)
-    with (
-        gzip.open(source, "rt", encoding="utf-8") as stream,
-        (out / "queue.csv").open("w", newline="", encoding="utf-8") as target,
-    ):
+    counts: Counter = Counter()
+    rows: list[tuple[str, dict]] = []
+    with gzip.open(source, "rt", encoding="utf-8") as stream:
         header = json.loads(next(stream, "").strip() + "]}")
         vintage = date.fromisoformat(header["exportDate"]).isoformat()
-        writer = csv.DictWriter(
-            target,
-            fieldnames=[
-                "line",
-                "ico",
-                "industry",
-                "entry_date",
-                "nace",
-                "esa",
-                "inconsistency",
-                "stakeholders",
-                "standalone",
-                "evidence",
-            ],
-        )
-        writer.writeheader()
         for line, raw in enumerate(stream, 2):
             if raw.strip() == "]}":
                 if stream.read().strip():
@@ -103,15 +114,66 @@ def prepare(source: Path, out: Path) -> dict:
             reason, row = _screen(json.loads(raw.removeprefix(",")), vintage)
             counts[reason] += 1
             if row:
-                writer.writerow(dict(line=line, **row))
+                rows.append((row["ico"], {"shard": source.name, "line": line, **row}))
         else:
             raise ValueError("Incomplete RPO export")
+    return digest, vintage, counts, rows
+
+
+def prepare(source: Path, out: Path) -> dict:
+    """Screen one shard or a directory of same-vintage shards into a queue."""
+    sources = _shard_sources(source)
+    files: list[dict] = []
+    counts: Counter = Counter()
+    vintages: set[str] = set()
+    merged: dict[str, dict] = {}
+    dropped: set[str] = set()
+    identical = 0
+    conflicts = 0
+    for shard in sources:
+        digest, vintage, shard_counts, rows = _screen_shard(shard)
+        vintages.add(vintage)
+        counts.update(shard_counts)
+        files.append(
+            {
+                "name": shard.name,
+                "sha256": digest,
+                "counts": dict(sorted(shard_counts.items())),
+            }
+        )
+        for ico, row in rows:
+            if ico in dropped:
+                conflicts += 1
+                continue
+            if ico not in merged:
+                merged[ico] = row
+                continue
+            prior = {k: v for k, v in merged[ico].items() if k not in ("shard", "line")}
+            current = {k: v for k, v in row.items() if k not in ("shard", "line")}
+            if prior == current:
+                identical += 1
+            else:
+                del merged[ico]
+                dropped.add(ico)
+                conflicts += 1
+    if len(vintages) > 1:
+        raise ValueError("Shards span multiple export dates")
+    out.mkdir(parents=True, exist_ok=False)
+    with (out / "queue.csv").open("w", newline="", encoding="utf-8") as target:
+        writer = csv.DictWriter(target, fieldnames=QUEUE_FIELDS)
+        writer.writeheader()
+        for ico in sorted(merged):
+            writer.writerow(merged[ico])
     manifest = {
-        "version": "rpo-review-v1",
-        "export_date": vintage,
-        "file": source.name,
-        "sha256": digest,
-        "counts": counts,
+        "version": "rpo-review-v2",
+        "export_date": next(iter(vintages)),
+        "files": files,
+        "counts": dict(sorted(counts.items())),
+        "deduplication": {
+            "identical_copies": identical,
+            "conflicting_copies_dropped": conflicts,
+        },
+        "queued": len(merged),
         "reviewed": False,
         "source": "https://frkqbrydxwdp.compat.objectstorage.eu-frankfurt-1.oraclecloud.com/susr-rpo/batch-init/",
     }
