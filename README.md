@@ -8,7 +8,7 @@ Firmetry is a research project to learn a reusable, probabilistic model of priva
 
 [Slovak data discovery](docs/discovery.md) comes first. Sample 2,000–5,000 firms independently of filing availability and profile every statement line on forms 699 and 687 for 2019–2025. Compare strict sales, exact recovery, blank-as-zero sensitivity and reported turnover. Review disagreements against source documents and publish coverage and a decision for each learning task.
 
-The existing sampler freezes a draw, targeted collection resolves it against the registry cache and the offline audit measures strict coverage. Full-line profiling and the discovery report are planned work. The next modeling milestone is a real Slovak baseline for a supported task.
+The existing sampler freezes a draw, targeted collection resolves it against the registry cache and the offline audit measures strict coverage. Offline discovery profiles both forms. The reviewed draw, label comparison and discovery report remain open. The next modeling milestone is a real Slovak baseline for a supported task.
 
 ## Downstream sales experiment
 
@@ -109,7 +109,7 @@ The synthetic example uses the offline cache from F02. Choose fresh output direc
 .venv/bin/firmetry sk coverage --input artifacts/sk-fixture --sample artifacts/pilot-sample --year 2023 --year 2024 --out artifacts/pilot-coverage
 ```
 
-In `coverage.json`, each firm contributes one outcome per requested year. A firm missing from the cache stays in the denominator. A cached firm may have no matching report, only rejected reports or multiple valid reports. The pilot excludes ambiguous multiple reports pending version review. For a single valid report, check positive current assets before classifying current sales. Add zero and positive sales counts for the usable label count. Dispositions and missing component counts describe reports, so their totals can differ from firm counts.
+In `coverage.json`, each firm contributes one outcome per requested year. A firm missing from the cache stays in the denominator. A cached firm may have no matching report, only rejected reports or multiple valid reports. The pilot excludes unresolved versions under the D02 rules. For a single valid report, check positive current assets before classifying current sales. Add zero and positive sales counts for the usable label count. Dispositions and missing component counts describe reports, so their totals can differ from firm counts.
 
 Use `--all-cached` in place of `--sample DIR` to diagnose an unreviewed cache. This includes distinct eight-digit identifiers only. Cache completeness describes the registry traversal. Neither a completed traversal nor an absent report establishes that a sampled firm never filed. Sampling does not fetch additional records.
 
@@ -133,6 +133,18 @@ The synthetic sample yielded one usable sales label in 2023 and none in 2024 acr
 [D01](docs/discovery.md#d01--draw-and-collect-the-sample) specifies how to move from this cache diagnostic to a frozen draw and targeted collection.
 
 ## D01 frame and targeted collection
+
+### D01 public source screening
+
+The [Slovak RPO](https://rpo.minv.sk/new/) publishes [initial export files](https://frkqbrydxwdp.compat.objectstorage.eu-frankfurt-1.oraclecloud.com/susr-rpo/?prefix=batch-init/). The [API schema copy](https://github.com/bratislava/susr-rpo-openapi-schema/blob/master/susrRpoOpenAPISpec.json) describes the bulk format and earlier licensing terms. Check current permitted use and attribution before approving a frame. Keep the original compressed files under ignored `data/sk/rpo/`.
+
+```sh
+uv run --locked python tools/prepare_sk_review.py --input data/sk/rpo/init_2026-12-05_001.json.gz --out artifacts/rpo-review
+```
+
+This offline screen writes `queue.csv` with source line numbers and an export digest in `manifest.json`. It selects records without a termination date, with domestic private nonfinancial sector code 11002, an entry date by the export date and one active eight-digit identifier. Its provisional CL010579 division mapping covers manufacturing 10–33, trade 46–47 and selected services 49–53, 55–56, 58–63, 69, 71–75 and 77–82. It excludes other sectors and unknown codes.
+
+A single shard is order-biased. For the pilot, cover every shard at one vintage, resolve duplicate identifiers, review inconsistent records and verify standalone status independently. A stakeholder count cannot establish independence. No employee counts are inferred. Both evidence and standalone flags stay unknown. The queue is a review aid and cannot be passed directly to the sampler. Keep RPO record IDs separate from RÚZ entity IDs.
 
 ### Prepare the draw offline
 
@@ -201,6 +213,47 @@ uv build --wheel --out-dir artifacts/d01-wheel
 ```
 
 Ruff and the wheel build passed. The isolated suite passed 287 tests with three optional modules skipped. The research suite passed 325 tests. Synthetic tests include byte-identical resumed and uninterrupted collection reports. No reviewed frame or index was available for a live draw or request estimate. D02 can proceed on synthetic layouts while the real D01 sample remains pending.
+
+## D02 offline statement discovery
+
+For a frozen draw, use the same sample and targeted collection directories from D01. Discovery checks the draw and cache manifests, rechecks collection outcomes and uses the collected year range. Use a fresh output directory for each snapshot.
+
+```sh
+uv run --locked firmetry sk discover --sample artifacts/draw --input artifacts/collection --out artifacts/discovery
+```
+
+- `firm_years.parquet` includes every sampled firm and requested year. Check retrieval alongside the primary outcome. Only complete searches can establish no filing. Usable years retain assets, strict sales, missing sales components, days from period end to filing, prior-year status and consecutive pairs. Empty component lists mean complete disclosure. Null lists mean no selected report.
+- `reports.parquet` records candidate dispositions. Within the observed snapshot, discovery and coverage select the latest eligible filing by submission date within a single form. Tied latest submissions and competing forms remain unresolved. Retrieval order never breaks ties. The submission date does not establish historical public availability.
+- `cells.parquet` keeps raw evidence from verified layouts. Filter on `selected` for eligible versions. Group prior columns by the filing year and period role. They add no independent firm-years. The previous status compares the same line and column across consecutive usable filings of the same form.
+- `line_profiles.parquet` groups selected cells by form, statement, row, column, filing year, industry and employee band. `excluded_profiles.parquet` summarizes verified cells outside that cohort separately. Quantiles use nearest ranks on observed amounts.
+- `manifest.json` records hashes, mapping versions, denominators, histories and the strict cohort with positive assets and nonnegative complete sales. Check retrieval outcomes even when the queue is complete.
+
+For a diagnostic on existing feed caches, use `--all-cached`. This examines 2019–2025 for unreviewed cached identifiers. A missing cached report cannot establish that the firm never filed. Keep all outputs local.
+
+### D01 and D02 verification and handoff
+
+The 2026-12-05 RPO initial export, part 001 of 023, supplied 100,000 records. The screen above retained 55,528 distinct candidates for review, including 10,661 records with source inconsistencies. The local manifest is `artifacts/rpo-review/manifest.json`. This was a source feasibility check. No candidate was certified or drawn.
+
+```sh
+for n in 1 2; do
+  uv run --locked firmetry sk coverage --all-cached --input artifacts/sk-live$n --year 2019 --year 2020 --year 2021 --year 2022 --year 2023 --year 2024 --year 2025 --out artifacts/d02-coverage$n
+  uv run --locked firmetry sk discover --all-cached --input artifacts/sk-live$n --out artifacts/d02-live$n
+done
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+OMP_NUM_THREADS=1 uv run --locked --extra research pytest -q
+uv build --wheel --out-dir artifacts/d02-wheel
+```
+
+| Local manifest | Firm-years | Usable | Selected cells | Blanks | Explicit zeros | Consecutive pairs | Strict cohort |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `artifacts/d02-live1/manifest.json` | 21 | 7 | 3,976 | 2,395 | 170 | 6 | 0 |
+| `artifacts/d02-live2/manifest.json` | 126 | 2 | 332 | 298 | 2 | 0 | 0 |
+
+All selected raw cell counts reconciled to the cached arrays. Strict counts matched coverage in each year. Each usable firm-year lacked current goods sales. One firm supplied all seven usable years in the capped first cache. These diagnostics cannot estimate population coverage. No new RÚZ requests or model runs were made.
+
+Ruff and the wheel build passed. The isolated suite passed 339 tests with three optional skips. The research suite passed 377 tests. D03 candidate comparisons can proceed on synthetic and cached cases. The full D01 run still needs reviewed eligibility, a frozen draw and a verified RÚZ index before targeted collection.
 
 ## F03 synthetic Czech profiles
 

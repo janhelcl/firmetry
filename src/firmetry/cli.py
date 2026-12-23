@@ -58,6 +58,12 @@ def _cmd_sk_collect(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_sk_discover(args: argparse.Namespace) -> int:
+    from firmetry.sk_discover import discover
+
+    return discover(args.input, args.sample, args.out)
+
+
 def _cmd_sk_coverage(args: argparse.Namespace) -> int:
     from firmetry.sk_pilot import coverage
 
@@ -196,6 +202,20 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_collect.add_argument("--out", type=Path, required=True)
     p_collect.set_defaults(func=_cmd_sk_collect)
+
+    discovery = sk_sub.add_parser(
+        "discover", help="Profile Slovak statement cells offline (D02)."
+    )
+    discovery.add_argument("--input", type=Path, required=True)
+    population = discovery.add_mutually_exclusive_group(required=True)
+    population.add_argument("--sample", type=Path)
+    population.add_argument(
+        "--all-cached",
+        action="store_true",
+        help="Unreviewed 2019–2025 cache diagnostic.",
+    )
+    discovery.add_argument("--out", type=Path, required=True)
+    discovery.set_defaults(func=_cmd_sk_discover)
 
     p_coverage = sk_sub.add_parser(
         "coverage", help="Measure current sales coverage offline."

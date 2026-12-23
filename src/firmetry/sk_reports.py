@@ -102,3 +102,15 @@ def inspect_reports(objects: dict, state: dict) -> Iterator[ReportResult]:
             )
             result.facts = []
         yield result
+
+
+def latest_valid(reports: list[ReportResult]) -> ReportResult | None:
+    """Rank eligible filings within the observed snapshot, never by fetch order."""
+    valid = [r for r in reports if r.disposition == "valid"]
+    if len({r.bundle["report"]["idSablony"] for r in valid}) != 1:
+        return None
+    latest = max(r.bundle["filing"].get("datumPodania", "") for r in valid)
+    candidates = [
+        r for r in valid if r.bundle["filing"].get("datumPodania", "") == latest
+    ]
+    return candidates[0] if len(candidates) == 1 else None
