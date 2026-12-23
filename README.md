@@ -192,6 +192,8 @@ uv run --locked firmetry sk resolve --sample artifacts/draw-v1 --cache artifacts
 
 Repeat with the same draw, cache, index and `--since` to resume a capped run; a changed `--since` or draw raises instead of resuming. An index written by a capped run is marked `"complete": false` in its sidecar.
 
+The 2026-12-23 run resolved the full draw-v1 in two capped batches totalling 6,041 requests (2.01 per IČO: one page search plus one entity-object fetch per returned ID). All 3,000 IČOs answered; 2,996 returned at least one entity ID, 18 returned two IDs each and stay ambiguous for collection, and 4 returned none. 27 transient timeouts recovered through the built-in retries. The finished index is `data/sk/entities.csv` with `"complete": true`.
+
 Record the source and dates in `data/sk/entities.csv.json`. Replace the example values and paste the digest from `sha256sum data/sk/entities.csv`.
 
 ```json
