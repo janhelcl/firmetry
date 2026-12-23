@@ -56,6 +56,8 @@ def test_clean_cache(tmp_path: Path) -> None:
     assert report["template_sha256"]["699"] == SPEC["template_sha256"]
     assert report["units_699"] == [{"currency": "EUR", "multiplier": "1", "reports": 1}]
     assert report["dispositions"] == {"valid": 1}
+    assert report["checks"] == {"pass": 8}
+    assert report["expected_ruz_template_sha256"] == SPEC["ruz_template_sha256"]
     assert report["paired_years_per_firm"] == {"1": 1}
     assert report["paired_reports"] == 1
 
@@ -104,3 +106,4 @@ def test_blank_goods_sales_stays_valid_but_unpaired(tmp_path: Path) -> None:
     assert rc == 0
     assert report["dispositions"] == {"valid": 1}
     assert report["paired_reports"] == 0
+    assert report["missing_current_sales_components"] == {"goods_sales": 1}

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import localcontext
 
-from .replay import _load_mapping, bundle_hash, parse
+from .replay import SUPPORTED_TEMPLATES, bundle_hash, parse
 
 
 @dataclass
@@ -27,12 +27,20 @@ class ReportResult:
 def _skip(entity: dict, filing: dict, report: dict) -> str | None:
     if not filing or not entity:
         return "unrelated"
-    if filing.get("typ") != "Riadna" or filing.get("konsolidovana") is not False:
+    if filing.get("typ") != "Riadna" or filing.get("konsolidovana", False) is not False:
         return "scope"
     if report.get("pristupnostDat") != "Verejné":
         return "inaccessible"
-    if not report.get("obsah"):
+    content = report.get("obsah")
+    if not content or (isinstance(content, dict) and not content.get("tabulky")):
         return "attachment_only" if report.get("prilohy") else "omitted"
+    # Missing flags require affirmative form evidence in validation.
+    if (
+        "konsolidovana" not in filing
+        and report.get("idSablony") in SUPPORTED_TEMPLATES
+        and (not isinstance(content, dict) or "titulnaStrana" not in content)
+    ):
+        return "scope"
     return None
 
 
@@ -42,7 +50,6 @@ def inspect_reports(objects: dict, state: dict) -> Iterator[ReportResult]:
     for log in state["log"]:
         if log["status"] == 200:
             first_seen.setdefault(log["sha256"], log["timestamp"])
-    supported = _load_mapping()["template_id"]
     for rid, report in objects["report"].items():
         filing = objects["filing"].get(report.get("idUctovnejZavierky"), {})
         entity = objects["entity"].get(filing.get("idUJ"), {})
@@ -58,17 +65,17 @@ def inspect_reports(objects: dict, state: dict) -> Iterator[ReportResult]:
         if result.skip:
             yield result
             continue
-        if tid != supported or not template:
+        if tid not in SUPPORTED_TEMPLATES or not template:
             result.quarantine.append(
                 {
                     "object_id": f"report:{rid}",
                     "object_hash": cache["report"][str(rid)]["sha256"],
                     "reason": "unsupported_template"
-                    if tid != supported
+                    if tid not in SUPPORTED_TEMPLATES
                     else "missing_template",
                     "field": "idSablony",
                     "detail": f"No mapping for {tid}"
-                    if tid != supported
+                    if tid not in SUPPORTED_TEMPLATES
                     else "Template not found in cache",
                 }
             )

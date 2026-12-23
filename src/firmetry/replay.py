@@ -59,11 +59,24 @@ _CHECK_SCHEMA = pa.schema(
     ]
 )
 
-_SALES_INPUTS = ("goods_sales", "product_sales", "service_sales")
+SUPPORTED_TEMPLATES = (687, 699)
 
 
-def _load_mapping() -> dict[str, Any]:
-    return json.loads(files("firmetry").joinpath("sk-699.json").read_text("utf-8"))
+def _load_mapping(template_id: int = 699) -> dict[str, Any]:
+    if template_id not in SUPPORTED_TEMPLATES:
+        raise ValueError("unsupported template")
+    return json.loads(
+        files("firmetry").joinpath(f"sk-{template_id}.json").read_text("utf-8")
+    )
+
+
+def _report_mapping(report: Any) -> dict:
+    tid = report.get("idSablony") if isinstance(report, dict) else None
+    return _load_mapping(687) if tid == 687 else _load_mapping()
+
+
+def mapping_versions() -> dict:
+    return {str(tid): _load_mapping(tid)["version"] for tid in SUPPORTED_TEMPLATES}
 
 
 def bundle_hash(hashes: dict[str, str]) -> str:
@@ -110,7 +123,7 @@ def parse(
     entity = bundle["entity"]
     filing = bundle["filing"]
     report = bundle["report"]
-    mapping = _load_mapping()
+    mapping = _report_mapping(report)
     mv = mapping["version"]
 
     facts: list[dict] = []
@@ -118,7 +131,7 @@ def parse(
     quarantine: list[dict] = []
 
     try:
-        validate(bundle, mapping)
+        report = validate(bundle, mapping)["report"]
     except Invalid as exc:
         return (
             [],
@@ -202,7 +215,7 @@ def parse(
     for period_role, period in (("current", period_end), ("prior", prior_end)):
         inputs_found = []
         all_present = True
-        for concept in _SALES_INPUTS:
+        for concept in mapping["derived"]["sales"]["inputs"]:
             matching = [
                 f
                 for f in facts
@@ -219,7 +232,7 @@ def parse(
             else:
                 all_present = False
 
-        if all_present and len(inputs_found) == 3:
+        if all_present:
             total = sum(f["amount"] for f in inputs_found)
             parent_ids = [f["fact_id"] for f in inputs_found]
             locator = "income:sum_complete:sales"
@@ -282,8 +295,14 @@ def _lookup(facts: list[dict], role: str, concept: str) -> dict | None:
 
 def reconcile(facts: list[dict]) -> list[dict]:
     out: list[dict] = []
+    rules = _RULES
+    if facts and facts[0].get("template_id") == 687:
+        rules = _RULES | {
+            "assets": ("assets", ("noncurrent_assets_sk", "current_assets_sk")),
+            "funding": ("equity_and_liabilities_total", ("equity", "liabilities_sk")),
+        }
     for role in ("current", "prior"):
-        for rule, (left_c, rights_c) in _RULES.items():
+        for rule, (left_c, rights_c) in rules.items():
             left = _lookup(facts, role, left_c)
             rights = [_lookup(facts, role, c) for c in rights_c]
             operands = ([left] if left else []) + [r for r in rights if r]
@@ -409,7 +428,7 @@ def replay(input_dir: Path, out: Path, clock: Any = None) -> int:
 
     manifest = {
         "schema_version": "1",
-        "mapping_version": _load_mapping()["version"],
+        "mapping_version": _report_mapping(report)["version"],
         "source_hash": source_hash,
         "code_revision": revision(),
         "source_hashes": hashes,

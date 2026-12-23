@@ -12,8 +12,9 @@ from typing import Any
 from firmetry.replay import (
     _CHECK_SCHEMA,
     _FACT_SCHEMA,
-    _load_mapping,
+    SUPPORTED_TEMPLATES,
     _write_parquet,
+    mapping_versions,
     revision,
 )
 
@@ -150,8 +151,8 @@ def normalize(input_dir: Path, out: Path) -> int:
     )
     coverage_summary = coverage.summary()
     manifest: dict[str, Any] = {
-        "schema_version": "1",
-        "mapping_version": _load_mapping()["version"],
+        "schema_version": "2",
+        "mapping_versions": mapping_versions(),
         "code_revision": revision(),
         "source_hashes": source_hashes,
         "config": {},
@@ -167,7 +168,8 @@ def normalize(input_dir: Path, out: Path) -> int:
         "filing_lag_days": lags,
         "histories": coverage.firms_with_history,
         "unsupported_share": sum(
-            t != 699 for t in (r.get("idSablony") for r in reports.values())
+            t not in SUPPORTED_TEMPLATES
+            for t in (r.get("idSablony") for r in reports.values())
         )
         / max(1, len(reports)),
         "complete": state["complete"] and not quarantine_records,

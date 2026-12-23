@@ -1,5 +1,6 @@
 {
-  "version": "sk-699-v2",
+  "version": "sk-699-v3",
+  "ruz_template_sha256": "d263fce19c2e608324b3fe1047750313d9fed81fc4bf220e3ee92eeb99db5b8a",
   "template_sha256": "bbe30295ccc4fff13d3bfcb0d1f70fa400f6f806b6716043a8ee2962dcc00fc8",
   "source": "https://www.registeruz.sk/cruz-public/api/sablona?id=699",
   "template_id": 699,

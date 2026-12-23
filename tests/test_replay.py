@@ -497,4 +497,4 @@ def test_reordered_template_keys(tmp_path):
 
     rc, out = _run(tmp_path, _mutate(tmp_path, "template.json", edit))
     assert rc == 0 and len(_facts(out)) == 40
-    assert {f["mapping_version"] for f in _facts(out)} == {"sk-699-v2"}
+    assert {f["mapping_version"] for f in _facts(out)} == {"sk-699-v3"}

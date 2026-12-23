@@ -52,7 +52,7 @@ uv run --locked firmetry normalize --input artifacts/sk-fixture --out artifacts/
 
 The audit reads the local cache without fetching missing objects. Inspect `artifacts/sk-audit/audit.json` before using the panel. A zero exit code means the audit ran successfully. Check traversal completeness, missing references and report dispositions separately. A company with two submissions for the same year contributes at most one paired year. Only current periods with both observed assets and sales in the same accepted report count.
 
-Mapping `sk-699-v2` pins the entire synthetic template. Changes to JSON key order or whitespace leave the template fingerprint unchanged. A change to row metadata requires review even when the dimensions still match. Replay and normalization now derive matching fact IDs from identical raw bundle bytes. Rebuild previous panels before comparing IDs across versions.
+Mapping `sk-699-v3` pins the entire synthetic template. Changes to JSON key order or whitespace leave the template fingerprint unchanged. A change to row metadata requires review even when the dimensions still match. Replay and normalization now derive matching fact IDs from identical raw bundle bytes. Rebuild previous panels before comparing IDs across versions.
 
 ### F02 verification and handoff
 
@@ -66,7 +66,7 @@ uv run --locked --extra research pytest -q
 uv build --wheel --out-dir artifacts/sk-wheel
 ```
 
-Ruff and the wheel build passed. The isolated suite passed 169 tests and skipped three optional research modules. With research dependencies, all 207 tests passed. The next F02 step is an opt-in comparison of one public 699 report with its source, including the header roles, units and comparative period. No live registry or reviewed Czech source was used for this audit.
+Ruff and the wheel build passed. The isolated suite passed 169 tests and skipped three optional research modules. With research dependencies, all 207 tests passed. Those counts cover the earlier offline audit. The live pilot is documented below.
 
 ## F02 registry pilot
 
@@ -78,7 +78,18 @@ uv run firmetry sk audit --input artifacts/sk --out artifacts/pilot-audit
 uv run firmetry normalize --input artifacts/sk --out artifacts/panel
 ```
 
-Only mocked HTTP and the synthetic template layout have been verified. Inspect completeness and quarantine before use. The normalizer excludes failed reconciliations. A reviewed API header and unit mapping, live template hash pin, microenterprise forms, and nonfinancial population audit remain prerequisites for a real cohort.
+### F02 public source checks
+
+The [reviewed forms](docs/data.md#reviewed-slovak-forms) support Úč POD 699 and Úč MUJ 687. Audit and panel manifests now list both mapping versions under `mapping_versions` in schema 2. Rebuild previous panels before comparing fact IDs. The audit includes reconciliation counts and missing current sales components. A completed traversal may still contain quarantined reports. Normalization exits 2 when it writes quarantine records.
+
+The December 2026 pilot used separate caches with a 25-entity limit and a 150-request budget per feed start date. Both original statement PDFs matched their registry digests. All 38 mapped POD cells matched the PDF, including blanks. The MUJ example confirmed the two net columns, whole euros and reported zeros amid blank rows.
+
+| Changed since | Requests | Traversal | Reports | Accepted | Checks | Paired reports |
+| --- | ---: | --- | ---: | ---: | --- | ---: |
+| 2024-01-01 | 150 | Capped | 81 | 13 POD | 104 pass | 0 |
+| 2026-12-22 | 139 | Complete | 70 | 2 MUJ | 5 pass, 11 unavailable | 0 |
+
+All 13 POD reports came from one company. All 15 accepted reports lacked current goods sales. These ID-ordered pilots cannot estimate population coverage. Inspect the missingness pattern in a stratified nonfinancial sample before training. Keep blank sales distinct from zero.
 
 ## F03 synthetic Czech profiles
 
@@ -87,6 +98,39 @@ uv run firmetry cz import --input tests/fixtures/cz/cells.csv --sample tests/fix
 ```
 
 The [CSV contract](docs/data.md#czech-import) uses synthetic forms `full`, `small_abbreviated`, and `micro_abbreviated`. For `balance_sheet`, A, E and L represent assets, equity and liabilities. For full `income_statement` rows, G and P sum to sales. T is separate turnover. Use current or prior with current_net or prior_net respectively. Use CZK or EUR with multiplier 1 or 1000. The sample columns are ico, year, industry and size_band. The coverage table keeps sampled firms with no filing. Review source pages, document corrections and freeze real form crosswalks before using any reviewed company data in experiments.
+
+### F03 source review
+
+Before importing authorized Czech records, place each source PDF in `data/cz/sources/<document_sha256>.pdf`. Keep one copy of the complete reviewed cell row per review event in `reviews.csv`. Add `reviewer`, `reviewed_at`, `extraction_method` and `extracted_at`. Use timestamps with UTC offsets and one of `manual`, `typed`, `text_layer`, `table_export`, `ocr` or `rekeyed`.
+
+```sh
+uv run --locked python -m firmetry.cz_review --input data/cz/cells.csv --sources data/cz/sources --review data/cz/reviews.csv --out artifacts/cz-review
+```
+
+Check `review_report.json` for rejected records by reason and CSV row. This separate command checks PDF hashes, page bounds and matching review history. A reviewer still needs to verify the source values, form definitions and disclosure rules. The importer does not invoke this command automatically. Only synthetic tests have run for F03.
+
+### F02 and F03 verification
+
+```sh
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+OMP_NUM_THREADS=1 uv run --locked --extra research pytest -q
+uv build --wheel --out-dir artifacts/verified-wheel
+```
+
+Ruff and the wheel build passed. The isolated suite passed 231 tests with three optional modules skipped. The research suite passed 269 tests. Both mappings ship in the wheel. The following commands record the two local pilot runs. Use fresh directories for independent samples. Repeating a fetch against a partial cache resumes it.
+
+```sh
+uv run --locked firmetry sk fetch --since 2024-01-01 --max-entities 25 --max-requests 150 --out artifacts/sk-live1
+uv run --locked firmetry sk fetch --since 2026-12-22 --max-entities 25 --max-requests 150 --out artifacts/sk-live2
+.venv/bin/firmetry sk audit --input artifacts/sk-live1 --out artifacts/live-audit
+.venv/bin/firmetry normalize --input artifacts/sk-live1 --out artifacts/live-panel
+.venv/bin/firmetry sk audit --input artifacts/sk-live2 --out artifacts/live-audit2
+.venv/bin/firmetry normalize --input artifacts/sk-live2 --out artifacts/live-panel2
+```
+
+Both audits succeeded. Normalization returned 2 for each cache. The first run quarantined 10 unsupported reports and one with insufficient scope evidence. The second quarantined 22 unsupported reports and eight with incompatible periods. Median filing lags among accepted reports were 176 and 326 days respectively. Keep the resulting panels outside benchmark training.
 
 ## F04–F06 CPU experiments
 
@@ -109,4 +153,4 @@ uv run --extra research firmetry transfer --sk artifacts/synthetic/SK.parquet --
 
 The commands above and the F01 checks ran on Python 3.12. In the synthetic run, `artifacts/demo-R/manifest.json` covers 61 examples and `artifacts/demo-F/manifest.json` covers 35. The R test set has only four firms. CatBoost achieved mean pinball loss 0.0146 and the tiny transformer 0.0349. These values describe an artificial relationship built into the fixture. The matched-budget smoke result in `artifacts/transfer-smoke/manifest.json` provides no evidence for a real deployment decision.
 
-The next work is the F02 and F03 source audit. Live API verification, reviewed Czech filings, legal disclosure crosswalks, linked-company grouping, coverage-based cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.
+Next, measure complete sales coverage in an eligible Slovak sample and review authorized Czech source documents. Czech legal disclosure crosswalks, linked-company grouping, cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.

@@ -1,4 +1,4 @@
-"""Validation for RÚZ-shaped fixture bundles against the sk-699 mapping."""
+"""Validate synthetic and public Slovak statements against reviewed mappings."""
 
 from __future__ import annotations
 
@@ -29,11 +29,81 @@ def template_hash(template: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def validate(bundle: dict[str, Any], mapping: dict[str, Any]) -> None:
+def _ruz_view(bundle: dict, mapping: dict) -> dict:
+    """Resolve the reviewed RÚZ form without changing the source evidence."""
+    template = bundle.get("template")
+    if not isinstance(template, dict) or not isinstance(template.get("nazov"), str):
+        return bundle
+    if template_hash(template) != mapping["ruz_template_sha256"]:
+        raise Invalid("template_drift", "template", "unreviewed RÚZ layout")
+
+    filing, report, entity = (bundle[key] for key in ("filing", "report", "entity"))
+    if not all(isinstance(obj, dict) for obj in (filing, report, entity)):
+        raise Invalid("shape_mismatch", "bundle", "expected objects")
+    content = report.get("obsah")
+    header = content.get("titulnaStrana") if isinstance(content, dict) else None
+    if not isinstance(header, dict):
+        raise Invalid("shape_mismatch", "titulnaStrana", "missing cover")
+    if header.get("ico") != entity.get("ico"):
+        raise Invalid("invalid_id", "titulnaStrana.ico", "company mismatch")
+    if header.get("typZavierky") != "Riadna":
+        raise Invalid("scope", "titulnaStrana", "expected regular accounts")
+    size = header.get("typUctovnejJednotky")
+    if mapping["template_id"] == 699 and size not in ("malá", "veľká"):
+        raise Invalid("scope", "titulnaStrana", "expected small or large POD")
+    if mapping["template_id"] == 687 and size not in (None, "mikro"):
+        raise Invalid("scope", "titulnaStrana", "expected micro MUJ")
+    for key in (
+        "konsolidovana",
+        "konsolidovanaZavierkaUstrednejStatnejSpravy",
+        "suhrnnaUctovnaZavierkaVerejnejSpravy",
+    ):
+        if filing.get(key, False) is not False or header.get(key, False) is not False:
+            raise Invalid("scope", key, "incompatible with individual accounts")
+    for source in (header, content, filing):
+        if source.get("mena", "EUR") != "EUR" or (
+            "multiplier" in source
+            and (type(source["multiplier"]) is not int or source["multiplier"] != 1)
+        ):
+            raise Invalid("shape_mismatch", "units", "expected whole euros")
+    _validate_period(filing.get("obdobieOd"), filing.get("obdobieDo"))
+    prior = int(filing["obdobieOd"][:4]) - 1
+    for key, value in {
+        "obdobieOd": filing["obdobieOd"],
+        "obdobieDo": filing["obdobieDo"],
+        "predchadzajuceObdobieOd": f"{prior:04d}-01",
+        "predchadzajuceObdobieDo": f"{prior:04d}-12",
+    }.items():
+        if header.get(key) != value:
+            raise Invalid(
+                "invalid_period", f"titulnaStrana.{key}", "inconsistent calendar period"
+            )
+    # The pinned template binds all header spans and row labels to the mapping.
+    tables = [
+        table | {"columns": spec["columns"]}
+        for table, spec in zip(template["tabulky"], mapping["tables"], strict=True)
+    ]
+    return bundle | {
+        "template": template | {"nazov": {"sk": template["nazov"]}, "tabulky": tables},
+        "filing": {"konsolidovana": False, **filing},
+        "report": {"mena": "EUR", "multiplier": 1, **report},
+    }
+
+
+def validate(bundle: dict[str, Any], mapping: dict[str, Any]) -> dict:
+    original = bundle
+    bundle = _ruz_view(bundle, mapping)
     _validate_entity(bundle.get("entity"), mapping)
     _validate_filing(bundle.get("filing"), mapping)
     _validate_report(bundle.get("report"), mapping)
-    _validate_template(bundle.get("template"), mapping)
+    live = bundle is not original
+    _validate_template(bundle.get("template"), mapping, pinned=live)
+    if live and any(
+        "." in cell
+        for table in bundle["report"]["obsah"]["tabulky"]
+        for cell in table["data"]
+    ):
+        raise Invalid("shape_mismatch", "data", "RÚZ requires whole euros")
 
     e, f, r = bundle["entity"], bundle["filing"], bundle["report"]
     for obj in (e, f, r):
@@ -50,6 +120,7 @@ def validate(bundle: dict[str, Any], mapping: dict[str, Any]) -> None:
         date.fromisoformat(f["datumPodania"])
     except ValueError as exc:
         raise Invalid("invalid_period", "datumPodania", "invalid date") from exc
+    return bundle
 
 
 def _validate_entity(entity: Any, mapping: dict[str, Any]) -> None:
@@ -223,7 +294,7 @@ def _validate_report_table(tbl_data: Any, tbl_spec: dict, idx: int) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _validate_template(template: Any, mapping: dict[str, Any]) -> None:
+def _validate_template(template: Any, mapping: dict[str, Any], *, pinned: bool) -> None:
     if not isinstance(template, dict):
         raise Invalid("shape_mismatch", "template", "must be a dict")
     tid = template.get("id")
@@ -248,7 +319,7 @@ def _validate_template(template: Any, mapping: dict[str, Any]) -> None:
     ):
         _validate_template_table(tbl_tmpl, tbl_spec, idx)
 
-    if template_hash(template) != mapping["template_sha256"]:
+    if not pinned and template_hash(template) != mapping.get("template_sha256"):
         raise Invalid(
             "template_drift", "template", "content differs from the reviewed mapping"
         )
