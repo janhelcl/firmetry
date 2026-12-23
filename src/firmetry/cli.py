@@ -39,6 +39,18 @@ def _cmd_sk_audit(args: argparse.Namespace) -> int:
     return audit(args.input, args.out)
 
 
+def _cmd_sk_sample(args: argparse.Namespace) -> int:
+    from firmetry.sk_sample import sample
+
+    return sample(args.frame, args.out, seed=args.seed, per_stratum=args.per_stratum)
+
+
+def _cmd_sk_coverage(args: argparse.Namespace) -> int:
+    from firmetry.sk_pilot import coverage
+
+    return coverage(args.input, args.sample, args.year, args.out)
+
+
 def _cmd_normalize(args: argparse.Namespace) -> int:
     from firmetry.normalize import normalize
 
@@ -141,6 +153,36 @@ def _build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, required=True, help="Audit output directory."
     )
     p_audit.set_defaults(func=_cmd_sk_audit)
+
+    p_sample = sk_sub.add_parser("sample", help="Freeze a stratified Slovak sample.")
+    p_sample.add_argument(
+        "--frame", type=Path, required=True, help="Reviewed eligible firms CSV."
+    )
+    p_sample.add_argument("--seed", type=int, required=True)
+    p_sample.add_argument("--per-stratum", type=int, required=True)
+    p_sample.add_argument("--out", type=Path, required=True)
+    p_sample.set_defaults(func=_cmd_sk_sample)
+
+    p_coverage = sk_sub.add_parser(
+        "coverage", help="Measure current sales coverage offline."
+    )
+    p_coverage.add_argument(
+        "--input", type=Path, required=True, help="Registry cache directory."
+    )
+    population = p_coverage.add_mutually_exclusive_group(required=True)
+    population.add_argument("--sample", type=Path, help="Frozen sample directory.")
+    population.add_argument(
+        "--all-cached", action="store_true", help="Inspect unreviewed cached firms."
+    )
+    p_coverage.add_argument(
+        "--year",
+        type=int,
+        action="append",
+        required=True,
+        help="Repeat for each fiscal year.",
+    )
+    p_coverage.add_argument("--out", type=Path, required=True)
+    p_coverage.set_defaults(func=_cmd_sk_coverage)
 
     p_norm = sub.add_parser("normalize", help="Normalize fetched data.")
     p_norm.add_argument("--input", required=True, help="Input directory.")

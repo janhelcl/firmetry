@@ -91,6 +91,40 @@ The December 2026 pilot used separate caches with a 25-entity limit and a 150-re
 
 All 13 POD reports came from one company. All 15 accepted reports lacked current goods sales. These ID-ordered pilots cannot estimate population coverage. Inspect the missingness pattern in a stratified nonfinancial sample before training. Keep blank sales distinct from zero.
 
+## F02 and F04 Slovak sampling and coverage
+
+Start with a reviewed list of eligible private, standalone, nonfinancial firms. The sampler trusts that review. Use one CSV row per firm with columns `ico,industry,employees`. Keep all eight identifier digits. Use `manufacturing`, `trade` or `services` and an employee count of 0–249 or an empty field for unknown. The sampling bands are micro (0–9), small (10–49), medium (50–249) and unknown. Employee counts are a size proxy. Keep real frames under ignored `data/` and outputs under `artifacts/`.
+
+The synthetic example uses the offline cache from F02. Choose fresh output directories. The sampler selects up to the quota in each industry and size band using a seeded hash ranking. Keep the resulting sample.csv and manifest.json together. Coverage checks the sample digest before joining firms to the local cache.
+
+```sh
+.venv/bin/firmetry sk sample --frame tests/fixtures/sk-frame.csv --seed 17 --per-stratum 2 --out artifacts/pilot-sample
+.venv/bin/firmetry sk coverage --input artifacts/sk-fixture --sample artifacts/pilot-sample --year 2023 --year 2024 --out artifacts/pilot-coverage
+```
+
+In `coverage.json`, each firm contributes one outcome per requested year. A firm missing from the cache stays in the denominator. A cached firm may have no matching report, only rejected reports or multiple valid reports. The pilot excludes ambiguous multiple reports pending version review. For a single valid report, check positive current assets before classifying current sales. Add zero and positive sales counts for the usable label count. Dispositions and missing component counts describe reports, so their totals can differ from firm counts.
+
+Use `--all-cached` in place of `--sample DIR` to diagnose an unreviewed cache. This includes distinct eight-digit identifiers only. Cache completeness describes the registry traversal. Neither a completed traversal nor an absent report establishes that a sampled firm never filed. Sampling does not fetch additional records.
+
+### F02 and F04 verification
+
+```sh
+for n in 1 2; do
+.venv/bin/firmetry sk coverage --input artifacts/sk-live$n --all-cached --year 2021 --year 2022 --year 2023 --year 2024 --year 2025 --out artifacts/pilot-live$n
+done
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+OMP_NUM_THREADS=1 uv run --locked --extra research pytest -q
+uv build --wheel --out-dir artifacts/pilot-wheel
+```
+
+Ruff and the wheel build passed. The isolated suite passed 247 tests with three optional skips. The research suite passed all 285 tests.
+
+The synthetic sample yielded one usable sales label in 2023 and none in 2024 across three firms. The two unreviewed caches contained three and 18 distinct usable identifiers respectively. Neither cache yielded a complete label in 2021–2025. In 2025, the second cache had one firm without a matching report, 15 with no valid report and two with incomplete sales. Both lacked goods sales and one also lacked combined product and service sales. The first cache was capped. These results cannot estimate population coverage.
+
+Next, review a Slovak eligibility frame independently of filing availability, freeze the draw and collect the corresponding statements before evaluating training feasibility.
+
 ## F03 synthetic Czech profiles
 
 ```sh
