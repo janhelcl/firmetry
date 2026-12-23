@@ -4,7 +4,13 @@ Can a model trained on financial statements recover useful information about a C
 
 Firmetry is a research project to learn a reusable, probabilistic model of private companies from annual accounts. **Czech SMEs are the target population.** Slovak structured filings give us a way to prototype quickly and measure cross-country transfer. The first release is a research benchmark. The offline replay runs on synthetic test vectors.
 
-## First experiment
+## Current milestone
+
+[Slovak data discovery](docs/discovery.md) comes first. Sample 2,000–5,000 firms independently of filing availability and profile every statement line on forms 699 and 687 for 2019–2025. Compare strict sales, exact recovery, blank-as-zero sensitivity and reported turnover. Review disagreements against source documents and publish coverage and a decision for each learning task.
+
+The existing sampler freezes a draw and the offline audit measures strict coverage in a cache. Targeted collection, full-line profiling and the discovery report are planned work. The next modeling milestone is a real Slovak baseline for a supported task.
+
+## Downstream sales experiment
 
 Give the model up to five years of coarse balance sheets. Hide all income statements. Ask for the distribution of sales in the last observed year. Compare a masked transformer with sector statistics, CatBoost and an MLP on the same firms. Then use the same checkpoint to forecast next-year sales with a richer history.
 
@@ -26,10 +32,11 @@ The example writes 40 facts and eight passing reconciliations to Parquet, an emp
 
 ## Implementation handoff
 
-Start with [the first work order](docs/plan.md#f01--offline-statement-replay) and [agent instructions](AGENTS.md). The commands in the specifications describe the target interface.
+Start with [D01 in the discovery pilot](docs/discovery.md#d01--draw-and-collect-the-sample) and [agent instructions](AGENTS.md). The commands in the specifications describe the target interface.
 
 | Document | What it defines |
 | --- | --- |
+| [Discovery pilot](docs/discovery.md) | Sampling, full-line extraction, label review and task selection |
 | [Delivery plan](docs/plan.md) | Ordered work, dependencies and acceptance tests |
 | [Data contract](docs/data.md) | RÚZ acquisition, Czech import, filing versions and reconciliation |
 | [Experimental protocol](docs/benchmark.md) | Cohorts, disclosure masks, holdouts, metrics and transfer tests |
@@ -123,7 +130,7 @@ Ruff and the wheel build passed. The isolated suite passed 247 tests with three 
 
 The synthetic sample yielded one usable sales label in 2023 and none in 2024 across three firms. The two unreviewed caches contained three and 18 distinct usable identifiers respectively. Neither cache yielded a complete label in 2021–2025. In 2025, the second cache had one firm without a matching report, 15 with no valid report and two with incomplete sales. Both lacked goods sales and one also lacked combined product and service sales. The first cache was capped. These results cannot estimate population coverage.
 
-Next, review a Slovak eligibility frame independently of filing availability, freeze the draw and collect the corresponding statements before evaluating training feasibility.
+[D01](docs/discovery.md#d01--draw-and-collect-the-sample) specifies how to move from this cache diagnostic to a frozen draw and targeted collection.
 
 ## F03 synthetic Czech profiles
 
@@ -187,4 +194,4 @@ uv run --extra research firmetry transfer --sk artifacts/synthetic/SK.parquet --
 
 The commands above and the F01 checks ran on Python 3.12. In the synthetic run, `artifacts/demo-R/manifest.json` covers 61 examples and `artifacts/demo-F/manifest.json` covers 35. The R test set has only four firms. CatBoost achieved mean pinball loss 0.0146 and the tiny transformer 0.0349. These values describe an artificial relationship built into the fixture. The matched-budget smoke result in `artifacts/transfer-smoke/manifest.json` provides no evidence for a real deployment decision.
 
-Next, measure complete sales coverage in an eligible Slovak sample and review authorized Czech source documents. Czech legal disclosure crosswalks, linked-company grouping, cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.
+Use the [discovery report](docs/discovery.md#d04--decide-which-tasks-to-run) to select tasks before extending these experiments. Czech source review can proceed in parallel. Czech legal disclosure crosswalks, linked-company grouping, cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.

@@ -1,6 +1,6 @@
 # Working on Firmetry
 
-Read [README.md](README.md) and [the plan](docs/plan.md). For a general request to start implementation, begin with F01. For a named task, read its linked contracts and check the prerequisites. Keep each change reviewable and document what actually runs.
+Read [README.md](README.md) and [the plan](docs/plan.md). For general implementation work, start with the first unfinished work order in the [Slovak discovery pilot](docs/discovery.md), beginning with D01. Reuse the existing sampler, registry cache and coverage code. Keep the strict sales parser as the reference. Store experimental labels separately. Resume new model development after the discovery report and a real-data baseline for the chosen task. For a named task, read its linked contracts and check the prerequisites. Keep each change reviewable and document what actually runs.
 
 ## Engineering defaults
 

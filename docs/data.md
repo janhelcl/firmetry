@@ -20,6 +20,10 @@ Start serially. Respect provider instructions and Retry-After. Bound retries on 
 
 For ongoing sync, track the unit, filing and report change feeds independently (`uctovne-jednotky`, `uctovne-zavierky`, `uctovne-vykazy`). Parent updates alone miss child changes. The inclusive watermark advances to the run start only after a complete traversal. Deduplicate overlaps, retain version history and honor `stav=ZMAZANÉ` tombstones in current views. Keep real records local.
 
+## Discovery data
+
+The [discovery pilot](discovery.md) adds a full-cell inventory alongside the mapped facts. Preserve unmapped cells with their local row identity and raw source evidence. A blank stays blank in that inventory even if an accounting identity uniquely determines the aggregate sales amount. Keep exact candidates, sensitivity calculations and review verdicts in separate artifacts keyed to source versions. The following replay and normalization rules define the strict reference cohort.
+
 ## Replay and mapping
 
 [Template 699](../specs/sk-699.json) covers one Slovak business form. It does not establish microenterprise coverage. The [case](../specs/replay-case.json) supplies sparse rows, synthetic metadata and expected outputs.
@@ -27,7 +31,7 @@ For ongoing sync, track the unit, filing and report change feeds independently (
 1. Copy entity and filing, attach `obsah.tabulky` to report and generate template `id`, `nazov` and `tabulky`. Each table has `nazov.sk`. Give the template table ordered `riadky[].cisloRiadku`, `pocetDatovychStlpcov` and a synthetic header matching the mapping. Put only its flat `data` array and name on the report table. Convert numbers to decimal strings and blanks to empty strings. The fixture's EUR multiplier is one.
 2. Check IDs, table names, order, row sequence, column roles and lengths. Use the template's **data** columns. Assets have gross, correction, current net and prior net. Funding starts at row 79. Index by zero-based row position times data width plus column position. The current equity cell is funding index 2. A new layout requires a reviewed mapping.
 3. For each mapped concept emit current and prior facts, including blank cells. Preserve original arrays in raw evidence. Use current net and prior net for assets. Keep the prior column's original filing vintage. For the calendar-year fixture use the previous full year. Quarantine ambiguous comparative periods in real data.
-4. Calculate sales from all three reported sales components only when complete. Preserve reported net turnover separately. Never silently fill a blank with zero. Additional source-specific zero handling requires documented evidence and a versioned rule.
+4. For 699, calculate strict sales only when all three sales components are observed. Preserve reported net turnover separately. Never silently fill a blank with zero. Additional source-specific zero handling requires documented evidence and a versioned rule.
 
 ## Logical outputs
 
@@ -77,6 +81,6 @@ Maintain separate profiles for full, small abbreviated and micro abbreviated dis
 
 The public layout pins cover the complete API template, including header spans and row labels. [699](../specs/sk-699.json) is the individual Úč POD form under MF/18009/2014-74. [687](../specs/sk-687.json) is the individual microenterprise Úč MUJ form under MF/18008/2014. Both forms specify whole euros for the balance sheet and income statement. The parser accepts omitted unit and consolidation fields only on the pinned public forms with matching company and regular cover evidence. Explicit conflicts are rejected. The filing and cover must agree on the calendar year and the cover must specify the full preceding calendar year. Short or ambiguous comparative periods remain quarantined. Form evidence alone does not establish nonfinancial industry or cohort eligibility.
 
-MUJ uses two net columns throughout. Assets row 1 equals rows 2 + 14. Funding starts at row 24 and equals rows 25 + 34. Compare assets with funding and compare funding row 33 with income row 38. Income rows 2 and 3 report goods and combined product/service sales. Both must be observed to derive sales. Keep blank components missing even when reconciliation passes. The POD three-component rule remains unchanged.
+MUJ uses two net columns throughout. Assets row 1 equals rows 2 + 14. Funding starts at row 24 and equals rows 25 + 34. Compare assets with funding and compare funding row 33 with income row 38. Income rows 2 and 3 report goods and combined product/service sales. Strict MUJ sales require both observed components. Keep blank components missing even when reconciliation passes. The [candidate comparison](discovery.md#d03--compare-label-definitions) specifies how to investigate aggregate recovery on both forms.
 
 For source checks, obtain the public statement attachment described by the [RÚZ API](https://www.registeruz.sk/cruz-public/home/api), verify its SHA-256 against the attachment metadata and compare the cover, units and mapped cells to the structured report. Keep this review separate from ingestion. Never use PDF text to fill missing cells.

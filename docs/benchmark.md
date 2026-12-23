@@ -1,12 +1,18 @@
-# Benchmark v1
+# Sales benchmark v1
 
 **Primary question.** At the same Czech training budget, does Slovak pretraining improve the accuracy and calibration of sales estimates for unseen Czech SMEs? The second task tests whether the representation also transfers to forecasting.
+
+## Entry criteria
+
+Apply this protocol to the downstream sales experiment after the [discovery report](discovery.md#d04--decide-which-tasks-to-run) supports the relevant task. Report strict sales as the reference cohort. Evaluate any reviewed, versioned extension using exact aggregate recovery separately, showing both common-cohort scores and the change in coverage. Exclude sensitivity imputations. Reported turnover has a different target definition and requires its own protocol.
+
+For other supported tasks freeze the target, mask, eligibility, cutoff, baseline, metric and comparison before scoring. Reuse the company and time isolation rules below. A missing sales label excludes only examples that require it.
 
 ## Population and coverage
 
 Sample Czech private, nonfinancial, standalone companies across manufacturing, trade and services. Stratify by industry and employee band. Use 0–249 employees as a sampling proxy, keep unknown size separate and report micro, small and medium bands. This proxy cannot establish formal SME status or group independence. Preserve firms with gaps, exits and missing filings in the sampling audit. A business form alone does not establish size.
 
-Use the same criteria where possible in Slovakia. Start with a coverage pilot, then aim for 30–50k Slovak companies if coverage supports it. Draw from a frozen eligible list using seeded sampling. Report attrition at each stage, including template exclusions and whether companies with missing labels differ in size, sector, age or assets. These numbers are planning targets.
+Use the same criteria where possible in Slovakia. Start with the 2,000–5,000 firm discovery draw for 2019–2025. Consider 30–50k Slovak companies only after coverage and real-data baselines justify scaling. Draw from a frozen eligible list using seeded sampling. Report attrition at each stage, including template exclusions and whether companies with missing labels differ in size, sector, age or assets. These numbers are planning targets.
 
 ## Two tasks with one target definition
 
