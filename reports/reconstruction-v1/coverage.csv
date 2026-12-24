@@ -1,0 +1,13 @@
+target,split,examples,firms,negative,zero
+equity,train,4764,1401,778,0
+equity,validation,269,269,39,0
+equity,test,327,327,56,0
+net_result_pl,train,4646,1394,1632,174
+net_result_pl,validation,269,269,84,19
+net_result_pl,test,327,327,122,6
+inventories,train,2187,708,11,26
+inventories,validation,117,117,2,1
+inventories,test,143,143,0,3
+short_term_receivables,train,4042,1252,27,23
+short_term_receivables,validation,234,234,4,0
+short_term_receivables,test,274,274,2,3

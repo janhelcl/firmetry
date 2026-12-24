@@ -6,6 +6,8 @@ Firmetry is a research project to learn a reusable, probabilistic model of priva
 
 ## Current milestone
 
+[Experiment 2](docs/reconstruction.md) compares asset size, a balance-sheet snapshot and up to five years of history for equity, profitability, inventory and receivables. Snapshot CatBoost reduced typical equity error. History showed no reliable reduction in pinball loss. One very small asset denominator dominated the two primary test averages. See the [scorecard](reports/reconstruction-v1/scorecard.md).
+
 The [first Slovak pilot](docs/sk-pilot.md) compared four label definitions on 3,000 firms and ran strict sales reconstruction on 76 held-out firms. Global quantiles had lower pinball loss and better interval coverage than CatBoost. The loss difference remains uncertain. Manual review of candidate extensions is open.
 
 ## Downstream sales experiment
@@ -355,3 +357,23 @@ uv run --locked --extra research python -m firmetry.sk_baseline --input artifact
 On 2026-12-24 Ruff passed, the isolated suite passed 367 tests with five optional skips and the research suite passed 407 tests. The local manifests are `artifacts/sk-pilot-v1/manifest.json` and `artifacts/sk-strict-R-v1/manifest.json`. The freeze records module hashes alongside the starting Git revision. Repeat runs reproduced the candidate files, frozen examples, predictions and slices. The PDF cross-check was a separate bounded audit outside these offline commands. Keep source checks and review records local.
 
 Next complete D03 manual review against the applicable filing instructions before considering any extension. Keep the strict pilot frozen. Forecasting needs historical snapshots and Czech transfer still needs F03.
+
+## F04 experiment 2 · Financial statement reconstruction
+
+Use the original D02 snapshot and fresh output paths. The final command exports only aggregate reports. Use a fresh path under `artifacts/` to compare with the committed [report tables](reports/reconstruction-v1). Review the [protocol and results](docs/reconstruction.md) before extending the pilot.
+
+```sh
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+uv run --locked --extra research pytest -q
+uv run --locked --extra research python -m firmetry.reconstruction --input artifacts/discovery-v1 --out artifacts/reconstruction-v1
+uv run --locked --extra research python -m firmetry.reconstruction_score --input artifacts/reconstruction-v1 --out artifacts/reconstruction-score-v1
+uv run --locked --extra research python tools/report_reconstruction.py --input artifacts/reconstruction-v1 --scores artifacts/reconstruction-score-v1 --out artifacts/reconstruction-audit-summary
+diff -qr reports/reconstruction-v1 artifacts/reconstruction-audit-summary
+```
+
+On 2026-12-24 Ruff passed. The isolated suite passed 374 tests with nine optional skips. All 423 research tests passed. The local manifests are `artifacts/reconstruction-v1/manifest.json` and `artifacts/reconstruction-score-v1/manifest.json`. The latter records code hashes for the initial run. A second scoring run with `--out artifacts/reconstruction-score-repeat` after copying NumPy inputs into PyTorch tensors removed a read-only array warning. `diff -qr --exclude=manifest.json artifacts/reconstruction-score-v1 artifacts/reconstruction-score-repeat` found identical predictions and scores. The aggregate export matched the committed reports. No live fetches, new firms or Czech data entered the experiment.
+
+Next freeze a replication protocol for the expanded collection with equal history lengths and a sensitivity analysis for tiny denominators. Keep the original split and results available for comparison.

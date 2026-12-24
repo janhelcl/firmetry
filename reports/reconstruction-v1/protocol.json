@@ -1,0 +1,70 @@
+{
+  "anchor": "log current positive assets",
+  "bootstrap": {
+    "draws": 2000,
+    "seed": 17,
+    "unit": "firm"
+  },
+  "catboost": "200 CPU iterations per quantile, sort outputs",
+  "cutoff": "retrospective D02 snapshot",
+  "history_offsets": [
+    -4,
+    -3,
+    -2,
+    -1,
+    0
+  ],
+  "methods": [
+    "global",
+    "ridge",
+    "catboost",
+    "mlp"
+  ],
+  "metric": "firm mean pinball q10/50/90",
+  "minimum_firms": {
+    "test": 50,
+    "train": 300,
+    "validation": 50
+  },
+  "mlp": "64 ReLU, free median and softplus gaps, full batch Adam 0.01 for 150 epochs",
+  "ridge": "train standardized, L2=1, free intercept, train residual quantiles",
+  "seeds": [
+    17,
+    42,
+    73
+  ],
+  "selection": "minimum seed-mean validation pinball per target/view, fixed snapshot method for paired comparisons",
+  "snapshot_extra": {
+    "equity": [
+      "noncurrent_assets_sk",
+      "current_assets_sk",
+      "inventories",
+      "short_term_receivables"
+    ],
+    "inventories": [
+      "equity"
+    ],
+    "net_result_pl": [
+      "noncurrent_assets_sk",
+      "current_assets_sk",
+      "inventories",
+      "short_term_receivables",
+      "equity"
+    ],
+    "short_term_receivables": [
+      "equity"
+    ]
+  },
+  "split": "firmetry-v1",
+  "targets": "observed current / assets, exclude conflicting result aliases",
+  "test": 2024,
+  "train_through": 2022,
+  "transform": "asinh(amount/current assets), observed indicator",
+  "validation": 2023,
+  "version": "sk-reconstruction-v1",
+  "views": [
+    "minimal",
+    "snapshot",
+    "history"
+  ]
+}
