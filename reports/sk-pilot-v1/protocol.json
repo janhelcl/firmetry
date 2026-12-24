@@ -1,0 +1,35 @@
+{
+  "cutoff": "retrospective D02 snapshot",
+  "mask": [
+    "assets",
+    "equity"
+  ],
+  "methods": [
+    "sector",
+    "catboost"
+  ],
+  "metric": "firm mean pinball q10/50/90",
+  "minimum_firms": {
+    "test": 50,
+    "train": 300,
+    "validation": 50
+  },
+  "offsets": [
+    -4,
+    -3,
+    -2,
+    -1,
+    0
+  ],
+  "review_seed": 17,
+  "seeds": [
+    17,
+    42,
+    73
+  ],
+  "split": "firmetry-v1",
+  "test": 2024,
+  "train_through": 2022,
+  "validation": 2023,
+  "version": "sk-strict-R-v1"
+}

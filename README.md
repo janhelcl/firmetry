@@ -334,9 +334,11 @@ uv run --extra research firmetry transfer --sk artifacts/synthetic/SK.parquet --
 
 The commands above and the F01 checks ran on Python 3.12. In the synthetic run, `artifacts/demo-R/manifest.json` covers 61 examples and `artifacts/demo-F/manifest.json` covers 35. The R test set has only four firms. CatBoost achieved mean pinball loss 0.0146 and the tiny transformer 0.0349. These values describe an artificial relationship built into the fixture. The matched-budget smoke result in `artifacts/transfer-smoke/manifest.json` provides no evidence for a real deployment decision.
 
-Use the [discovery report](docs/discovery.md#d04--decide-which-tasks-to-run) to select tasks before extending these experiments. Czech source review can proceed in parallel. Czech legal disclosure crosswalks, linked-company grouping, cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.
+Use the [discovery report](docs/discovery.md#d04--decide-which-tasks-to-run) to select tasks before extending these experiments. Czech source review can proceed in parallel. Czech legal disclosure crosswalks, linked-company grouping, cohort selection, GPU profiling and matched real-data training remain open. Only reviewed aggregate reports are published. Registry records, company-level outputs and checkpoints stay local.
 
 ## D03, D04 and F04 real Slovak pilot
+
+The [discovery report](reports/sk-pilot-v1/report.md) and [baseline scorecard](reports/sk-pilot-v1/scorecard.md) are in Git alongside the [frozen protocol](reports/sk-pilot-v1/protocol.json), [label counts](reports/sk-pilot-v1/comparison.csv), [task coverage](reports/sk-pilot-v1/task_coverage.csv) and [performance by subgroup](reports/sk-pilot-v1/slices.csv). The public comparison omits monetary columns that could expose individual values. The subgroup table excludes single-firm results. Raw data and full run directories remain under ignored paths.
 
 Use the completed 2019–2025 D02 snapshot and fresh output directories. Both commands run offline. Inspect the discovery report, frozen protocol and [eligibility decisions](docs/sk-pilot.md) before scoring. The scorer uses only the strict reference label. The sector predictor falls back to global quantiles because historical industry and employee data are unavailable.
 
