@@ -23,7 +23,14 @@ from datetime import date
 from hashlib import sha256
 from pathlib import Path
 
-from .registry import MANIFEST_NAME, _extract_children, current_objects, fetch_tasks
+from .registry import (
+    MANIFEST_NAME,
+    _extract_children,
+    _load_manifest,
+    _save_manifest,
+    current_objects,
+    fetch_tasks,
+)
 from .sk_sample import read_frozen_sample
 
 ICO_RE = re.compile(r"[0-9]{8}")
@@ -266,6 +273,62 @@ def _derive(
     }
 
 
+def _extend_cache(
+    out: Path,
+    manifest: dict,
+    config: dict,
+    tasks: list[dict],
+    firms: dict[str, tuple[str, str]],
+    index_map: dict[str, list[str]],
+    from_year: int,
+    to_year: int,
+    previous_sample: Path | None,
+    previous_index: Path | None,
+) -> None:
+    """Adopt a superset draw into an existing collection cache.
+
+    The previous sample and index must verify against the stored config and
+    every previous IČO and index row must carry over unchanged, so the cache
+    never silently drops or reinterprets an earlier firm. Only the new IČOs
+    are seeded; visited tasks skip for free during the drain.
+    """
+    old = manifest["config"]
+    if previous_sample is None or previous_index is None:
+        raise ValueError(
+            "Extending a cache requires --previous-sample and --previous-index"
+        )
+    prev_firms, prev_hash = read_frozen_sample(previous_sample)
+    prev_draw = (previous_sample / MANIFEST_NAME).read_bytes()
+    if prev_hash != old["sample_sha256"] or (
+        sha256(prev_draw).hexdigest() != old["sample_manifest_sha256"]
+    ):
+        raise ValueError("Previous sample does not match the cached config")
+    if not set(prev_firms) <= set(firms):
+        raise ValueError("The new draw must contain every previous firm")
+    if (old["from_year"], old["to_year"]) != (from_year, to_year):
+        raise ValueError("Extension cannot change the year range")
+    prev_index_map, prev_meta = read_index(previous_index)
+    if prev_meta["sha256"] != old["index_sha256"]:
+        raise ValueError("Previous index does not match the cached config")
+    for ico, ids in prev_index_map.items():
+        if index_map.get(ico) != ids:
+            raise ValueError(f"Index row changed for {ico}")
+    new_icos = set(firms) - set(prev_firms)
+    added = [task for task in tasks if task["ico"] in new_icos]
+    manifest["config"] = config
+    manifest.setdefault("extensions", []).append(
+        {
+            "sample_sha256": prev_hash,
+            "sample_manifest_sha256": sha256(prev_draw).hexdigest(),
+            "index_sha256": prev_meta["sha256"],
+            "firms": len(prev_firms),
+            "added_tasks": len(added),
+        }
+    )
+    manifest["queue"] = list(manifest["queue"]) + added
+    _save_manifest(out, manifest)
+
+
 def collect(
     sample: Path,
     index: Path,
@@ -278,6 +341,8 @@ def collect(
     clock: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
     rps: float = 1.0,
+    previous_sample: Path | None = None,
+    previous_index: Path | None = None,
 ) -> int:
     """Collect the frozen draw's filings for the requested fiscal years."""
     if not 1000 <= from_year <= to_year <= 9999:
@@ -309,6 +374,29 @@ def collect(
         {"kind": "entity", "id": eid, "ico": ico, "entity_id": eid}
         for ico, eid in sorted(matched.items())
     ]
+    manifest = _load_manifest(out)
+    cached = manifest.get("config")
+    if cached is not None and cached["sample_sha256"] != config["sample_sha256"]:
+        # A different frozen draw targets this cache; only verified superset
+        # extensions are accepted. Same-draw input drift falls through to the
+        # strict config match in fetch_tasks.
+        if previous_sample is None and previous_index is None:
+            raise ValueError(
+                "The cache was frozen on another draw; extend it with "
+                "--previous-sample and --previous-index"
+            )
+        _extend_cache(
+            out,
+            manifest,
+            config,
+            tasks,
+            firms,
+            index_map,
+            from_year,
+            to_year,
+            previous_sample,
+            previous_index,
+        )
     state = fetch_tasks(
         out,
         tasks,

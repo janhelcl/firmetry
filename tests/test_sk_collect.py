@@ -10,7 +10,7 @@ import pytest
 from firmetry.cli import main
 from firmetry.registry import current_objects, fetch
 from firmetry.sk_collect import collect
-from firmetry.sk_sample import sample
+from firmetry.sk_sample import read_frozen_sample, sample
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sk699"
 ENDPOINTS = {
@@ -443,7 +443,18 @@ def test_cli_collect(tmp_path, monkeypatch):
     out = tmp_path / "collection"
     captured: dict = {}
 
-    def fake_collect(sample, idx, from_year, to_year, max_requests, dest, *, rps=1.0):
+    def fake_collect(
+        sample,
+        idx,
+        from_year,
+        to_year,
+        max_requests,
+        dest,
+        *,
+        rps=1.0,
+        previous_sample=None,
+        previous_index=None,
+    ):
         captured.update(
             sample=sample,
             index=idx,
@@ -452,6 +463,8 @@ def test_cli_collect(tmp_path, monkeypatch):
             max_requests=max_requests,
             out=dest,
             rps=rps,
+            previous_sample=previous_sample,
+            previous_index=previous_index,
         )
         return 0
 
@@ -481,9 +494,23 @@ def test_cli_collect(tmp_path, monkeypatch):
         "max_requests": 500,
         "out": out,
         "rps": 1.0,
+        "previous_sample": None,
+        "previous_index": None,
     }
     assert main(args + ["--rps", "2"]) == 0
     assert captured["rps"] == 2.0
+    prev_draw, prev_index = tmp_path / "prev-draw", tmp_path / "prev-index.csv"
+    args += [
+        "--rps",
+        "2",
+        "--previous-sample",
+        str(prev_draw),
+        "--previous-index",
+        str(prev_index),
+    ]
+    assert main(args) == 0
+    assert captured["previous_sample"] == prev_draw
+    assert captured["previous_index"] == prev_index
     # A missing sidecar fails validation before any network access.
     monkeypatch.undo()
     index.with_name(index.name + ".json").unlink()
@@ -568,4 +595,222 @@ def test_conflicting_index_id(tmp_path):
             tmp_path / "cache",
             transport=_transport({}),
             sleep=_noop,
+        )
+
+
+_EXT_ICOS = ["11111111", "22222222", "33333333", "44444444"]
+_EXT_EIDS = {ico: str(101 + i) for i, ico in enumerate(_EXT_ICOS)}
+
+
+def _ext_write_frame(path: Path, icos: list[str]) -> Path:
+    path.write_text(
+        "ico,industry,employees\n"
+        + "".join(f"{ico},services,{i + 1}\n" for i, ico in enumerate(icos))
+    )
+    return path
+
+
+def _ext_write_index(path: Path, rows: list[tuple[str, str]]) -> Path:
+    path.write_text("ico,entity_id\n" + "".join(f"{ico},{eid}\n" for ico, eid in rows))
+    _write_sidecar(path)
+    return path
+
+
+def _ext_world() -> dict:
+    """Every extension-test firm has one in-window filing with a report."""
+    report = _fixture("report")
+    world: dict = {("sablona", "699"): _fixture("template")}
+    for ico in _EXT_ICOS:
+        eid = int(_EXT_EIDS[ico])
+        fid, rid = eid + 100, eid + 200
+        world[("uctovna-jednotka", str(eid))] = {
+            "id": eid,
+            "ico": ico,
+            "idUctovnychZavierok": [fid],
+        }
+        world[("uctovna-zavierka", str(fid))] = _filing(
+            fid, eid, "2023-01", "2023-12", "2024-04-02", [rid]
+        )
+        world[("uctovny-vykaz", str(rid))] = {
+            **report,
+            "id": rid,
+            "idUctovnejZavierky": fid,
+        }
+    return world
+
+
+def _ext_env(tmp_path: Path) -> dict:
+    """A frozen 2-firm draw and its 4-firm superset with matching indexes."""
+    frame = _ext_write_frame(tmp_path / "frame.csv", _EXT_ICOS)
+    draw_small = tmp_path / "draw-small"
+    draw_big = tmp_path / "draw-big"
+    assert sample(frame, draw_small, seed=17, per_stratum=2) == 0
+    assert sample(frame, draw_big, seed=17, per_stratum=4) == 0
+    small_icos = list(read_frozen_sample(draw_small)[0])
+    return {
+        "frame": frame,
+        "draw_small": draw_small,
+        "draw_big": draw_big,
+        "index_small": _ext_write_index(
+            tmp_path / "entities-small.csv",
+            [(ico, _EXT_EIDS[ico]) for ico in small_icos],
+        ),
+        "index_big": _ext_write_index(
+            tmp_path / "entities-big.csv",
+            [(ico, _EXT_EIDS[ico]) for ico in _EXT_ICOS],
+        ),
+        "small_icos": small_icos,
+        "out": tmp_path / "cache",
+    }
+
+
+def test_extend_cache_superset(tmp_path):
+    env = _ext_env(tmp_path)
+    calls: list = []
+    first = _run(
+        tmp_path,
+        env["out"],
+        100,
+        setup=(env["draw_small"], env["index_small"]),
+        transport=_transport(_ext_world(), calls),
+    )
+    assert first["complete"] is True
+    assert [row["status"] for row in first["results"]] == ["collected"] * 2
+    calls.clear()
+    rc = collect(
+        env["draw_big"],
+        env["index_big"],
+        2019,
+        2025,
+        100,
+        env["out"],
+        transport=_transport(_ext_world(), calls),
+        sleep=_noop,
+        previous_sample=env["draw_small"],
+        previous_index=env["index_small"],
+    )
+    assert rc == 0
+    report = json.loads((env["out"] / "collection.json").read_text())
+    assert report["complete"] is True
+    assert report["firms"] == 4
+    assert {row["ico"]: row["status"] for row in report["results"]} == {
+        ico: "collected" for ico in _EXT_ICOS
+    }
+    manifest = json.loads((env["out"] / "manifest.json").read_text())
+    assert manifest["config"]["firms"] == 4
+    assert len(manifest["extensions"]) == 1
+    entry = manifest["extensions"][0]
+    assert entry["firms"] == 2
+    assert entry["added_tasks"] == 2
+    assert entry["sample_sha256"] == read_frozen_sample(env["draw_small"])[1]
+    new_icos = set(_EXT_ICOS) - set(env["small_icos"])
+    entity_calls = {oid for kind, oid in calls if kind == "uctovna-jednotka"}
+    assert entity_calls == {_EXT_EIDS[ico] for ico in new_icos}
+
+
+def test_extend_requires_previous_flags(tmp_path):
+    env = _ext_env(tmp_path)
+    _run(
+        tmp_path,
+        env["out"],
+        100,
+        setup=(env["draw_small"], env["index_small"]),
+        transport=_transport(_ext_world()),
+    )
+    with pytest.raises(ValueError, match="extend it with"):
+        collect(
+            env["draw_big"],
+            env["index_big"],
+            2019,
+            2025,
+            100,
+            env["out"],
+            transport=_transport({}),
+            sleep=_noop,
+        )
+    manifest = json.loads((env["out"] / "manifest.json").read_text())
+    assert manifest["config"]["firms"] == 2
+    assert "extensions" not in manifest
+
+
+def test_extend_rejects_missing_previous_firm(tmp_path):
+    env = _ext_env(tmp_path)
+    dropped = env["small_icos"][0]
+    frame_drop = _ext_write_frame(
+        tmp_path / "frame-drop.csv", [ico for ico in _EXT_ICOS if ico != dropped]
+    )
+    draw_drop = tmp_path / "draw-drop"
+    assert sample(frame_drop, draw_drop, seed=17, per_stratum=4) == 0
+    _run(
+        tmp_path,
+        env["out"],
+        100,
+        setup=(env["draw_small"], env["index_small"]),
+        transport=_transport(_ext_world()),
+    )
+    with pytest.raises(ValueError, match="every previous firm"):
+        collect(
+            draw_drop,
+            env["index_big"],
+            2019,
+            2025,
+            100,
+            env["out"],
+            transport=_transport({}),
+            sleep=_noop,
+            previous_sample=env["draw_small"],
+            previous_index=env["index_small"],
+        )
+
+
+def test_extend_rejects_changed_index_row(tmp_path):
+    env = _ext_env(tmp_path)
+    changed = env["small_icos"][0]
+    index_changed = _ext_write_index(
+        tmp_path / "entities-changed.csv",
+        [(ico, "999" if ico == changed else _EXT_EIDS[ico]) for ico in _EXT_ICOS],
+    )
+    _run(
+        tmp_path,
+        env["out"],
+        100,
+        setup=(env["draw_small"], env["index_small"]),
+        transport=_transport(_ext_world()),
+    )
+    with pytest.raises(ValueError, match="Index row changed"):
+        collect(
+            env["draw_big"],
+            index_changed,
+            2019,
+            2025,
+            100,
+            env["out"],
+            transport=_transport({}),
+            sleep=_noop,
+            previous_sample=env["draw_small"],
+            previous_index=env["index_small"],
+        )
+
+
+def test_extend_rejects_year_change(tmp_path):
+    env = _ext_env(tmp_path)
+    _run(
+        tmp_path,
+        env["out"],
+        100,
+        setup=(env["draw_small"], env["index_small"]),
+        transport=_transport(_ext_world()),
+    )
+    with pytest.raises(ValueError, match="year range"):
+        collect(
+            env["draw_big"],
+            env["index_big"],
+            2020,
+            2025,
+            100,
+            env["out"],
+            transport=_transport({}),
+            sleep=_noop,
+            previous_sample=env["draw_small"],
+            previous_index=env["index_small"],
         )

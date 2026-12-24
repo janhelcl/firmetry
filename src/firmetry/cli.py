@@ -69,6 +69,8 @@ def _cmd_sk_collect(args: argparse.Namespace) -> int:
         args.max_requests,
         args.out,
         rps=args.rps,
+        previous_sample=args.previous_sample,
+        previous_index=args.previous_index,
     )
 
 
@@ -239,6 +241,18 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_collect.add_argument(
         "--rps", type=float, default=1.0, help="Requests per second."
+    )
+    p_collect.add_argument(
+        "--previous-sample",
+        type=Path,
+        default=None,
+        help="Frozen draw the cached run used, for superset extension.",
+    )
+    p_collect.add_argument(
+        "--previous-index",
+        type=Path,
+        default=None,
+        help="Entity index the cached run used, for superset extension.",
     )
     p_collect.add_argument("--out", type=Path, required=True)
     p_collect.set_defaults(func=_cmd_sk_collect)

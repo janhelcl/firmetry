@@ -217,6 +217,8 @@ The collector verifies entity identity and follows filing links, selecting repor
 
 Each invocation has its own cap. Repeat the command with the same draw, index, metadata, years and output path to resume. Each attempt counts, with up to three retries per transient failure across batches. Use cumulative attempts divided by finished unique matches for an initial requests-per-firm estimate. Report partial-firm overhead and failures separately. Keep feed traversal in a different directory. `--rps` sets the request rate; it is not part of the resume config, so a run can restart at a different rate without losing cache.
 
+A cache frozen on one draw refuses a different draw unless it is a verified superset. Pass `--previous-sample` and `--previous-index` pointing at the frozen draw and entity index the cache was built from. The collector verifies the previous sample and index against the cached config, requires every previous IČO and index row to carry over unchanged, keeps the year range, then seeds only the new IČOs; already-collected firms are never re-fetched and each extension is recorded in the manifest's `extensions` audit list.
+
 The 2026-12-23/24 collection drained the full collectible draw in six resumable batches totalling 45,544 requests (~15.3 per collected firm; ~52% of filing fetches fell outside 2019–2025 because period ends live inside filing objects and the RÚZ list endpoints return identifier lists only, so the overhead is structural). Outcomes: 2,637 collected, 341 with no in-window filings, 18 ambiguous index entries, 4 not found and zero incomplete firms. 196 transient timeouts were all recovered by the built-in retries. The finished cache is `artifacts/collection-v1` with `"complete": true`.
 
 ### D01 verification and handoff
