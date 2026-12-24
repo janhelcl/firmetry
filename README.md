@@ -215,7 +215,9 @@ uv run --locked firmetry sk collect --sample artifacts/draw --index data/sk/enti
 
 The collector verifies entity identity and follows filing links, selecting reports by fiscal period end. The cache works with `sk audit`, `sk coverage` and `normalize`. Out-of-range reports are intentionally absent. Use the per-firm outcomes in `collection.json` to assess retrieval. The manifest's `complete` flag only means the queue drained. Check `incomplete` for missing or inconsistent links, `fetch_error` for failed requests and `provisional` for pending work. Review `no_index_entry`, `ambiguous_index`, `identity_mismatch`, `tombstone` and `not_found` separately. Only a verified search without in-range filings yields `no_filings`. A `collected` firm still needs statement validation.
 
-Each invocation has its own cap. Repeat the command with the same draw, index, metadata, years and output path to resume. Each attempt counts, with up to three retries per transient failure across batches. Use cumulative attempts divided by finished unique matches for an initial requests-per-firm estimate. Report partial-firm overhead and failures separately. Keep feed traversal in a different directory.
+Each invocation has its own cap. Repeat the command with the same draw, index, metadata, years and output path to resume. Each attempt counts, with up to three retries per transient failure across batches. Use cumulative attempts divided by finished unique matches for an initial requests-per-firm estimate. Report partial-firm overhead and failures separately. Keep feed traversal in a different directory. `--rps` sets the request rate; it is not part of the resume config, so a run can restart at a different rate without losing cache.
+
+The 2026-12-23/24 collection drained the full collectible draw in six resumable batches totalling 45,544 requests (~15.3 per collected firm; ~52% of filing fetches fell outside 2019–2025 because period ends live inside filing objects and the RÚZ list endpoints return identifier lists only, so the overhead is structural). Outcomes: 2,637 collected, 341 with no in-window filings, 18 ambiguous index entries, 4 not found and zero incomplete firms. 196 transient timeouts were all recovered by the built-in retries. The finished cache is `artifacts/collection-v1` with `"complete": true`.
 
 ### D01 verification and handoff
 
@@ -227,7 +229,7 @@ OMP_NUM_THREADS=1 uv run --locked --extra research pytest -q
 uv build --wheel --out-dir artifacts/d01-wheel
 ```
 
-Ruff and the wheel build passed. The isolated suite passed 358 tests with three optional skips. The research suite passed 396 tests. The rules-only queue of 220,211 unique IČOs mapped onto the reviewed table; frame v1 holds all of them with zero exclusions and the frozen draw v1 is 3,000 firms (seed 17, 1,000 per industry). `sk resolve` is implemented and tested but has not yet run against the live RÚZ API. The next steps are a capped resolution batch, then a capped targeted collection of 2019–2025 statements.
+Ruff and the wheel build passed. The isolated suite passed 358 tests with three optional skips. The research suite passed 396 tests. The rules-only queue of 220,211 unique IČOs mapped onto the reviewed table; frame v1 holds all of them with zero exclusions and the frozen draw v1 is 3,000 firms (seed 17, 1,000 per industry). The live RÚZ resolution completed on 2026-12-23 (`data/sk/entities.csv`, complete) and the 2019–2025 statement collection completed on 2026-12-24 (`artifacts/collection-v1`, complete, zero incomplete firms). The next step is the D02 discovery run over the finished cache.
 
 ## D02 offline statement discovery
 
@@ -242,6 +244,8 @@ uv run --locked firmetry sk discover --sample artifacts/draw --input artifacts/c
 - `cells.parquet` keeps raw evidence from verified layouts. Filter on `selected` for eligible versions. Group prior columns by the filing year and period role. They add no independent firm-years. The previous status compares the same line and column across consecutive usable filings of the same form.
 - `line_profiles.parquet` groups selected cells by form, statement, row, column, filing year, industry and employee band. `excluded_profiles.parquet` summarizes verified cells outside that cohort separately. Quantiles use nearest ranks on observed amounts.
 - `manifest.json` records hashes, mapping versions, denominators, histories and the strict cohort with positive assets and nonnegative complete sales. Check retrieval outcomes even when the queue is complete.
+
+The 2026-12-24 discovery run over the finished draw-v1 cache wrote `artifacts/discovery-v1`: 21,000 firm-years (3,000 firms × 2019–2025) with 13,220 usable (63.0%), 5,962 no-filing, 1,377 invalid-period and 441 further excluded by ambiguity, reconciliation, unresolved versions, scope or invalid identifiers; the strict cohort is 2,956 firms. It holds 18,326 candidate reports, 3,950,332 selected cells and 15,414 line profiles, with 10,547 consecutive usable pairs. Mapping versions are `sk-699-v3` and `sk-687-v1`.
 
 For a diagnostic on existing feed caches, use `--all-cached`. This examines 2019–2025 for unreviewed cached identifiers. A missing cached report cannot establish that the firm never filed. Keep all outputs local.
 
