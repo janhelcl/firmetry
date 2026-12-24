@@ -6,9 +6,7 @@ Firmetry is a research project to learn a reusable, probabilistic model of priva
 
 ## Current milestone
 
-[Slovak data discovery](docs/discovery.md) comes first. Sample 2,000–5,000 firms independently of filing availability and profile every statement line on forms 699 and 687 for 2019–2025. Compare strict sales, exact recovery, blank-as-zero sensitivity and reported turnover. Review disagreements against source documents and publish coverage and a decision for each learning task.
-
-The existing sampler freezes a draw, targeted collection resolves it against the registry cache and the offline audit measures strict coverage. Offline discovery profiles both forms. The reviewed draw, label comparison and discovery report remain open. The next modeling milestone is a real Slovak baseline for a supported task.
+The [first Slovak pilot](docs/sk-pilot.md) compared four label definitions on 3,000 firms and ran strict sales reconstruction on 76 held-out firms. Global quantiles had lower pinball loss and better interval coverage than CatBoost. The loss difference remains uncertain. Manual review of candidate extensions is open.
 
 ## Downstream sales experiment
 
@@ -32,7 +30,7 @@ The example writes 40 facts and eight passing reconciliations to Parquet, an emp
 
 ## Implementation handoff
 
-Start with [D01 in the discovery pilot](docs/discovery.md#d01--draw-and-collect-the-sample) and [agent instructions](AGENTS.md). The commands in the specifications describe the target interface.
+See the [pilot decisions](docs/sk-pilot.md), [discovery work orders](docs/discovery.md) and [agent instructions](AGENTS.md). The commands in the specifications describe the target interface.
 
 | Document | What it defines |
 | --- | --- |
@@ -245,7 +243,7 @@ uv run --locked firmetry sk discover --sample artifacts/draw --input artifacts/c
 - `line_profiles.parquet` groups selected cells by form, statement, row, column, filing year, industry and employee band. `excluded_profiles.parquet` summarizes verified cells outside that cohort separately. Quantiles use nearest ranks on observed amounts.
 - `manifest.json` records hashes, mapping versions, denominators, histories and the strict cohort with positive assets and nonnegative complete sales. Check retrieval outcomes even when the queue is complete.
 
-The 2026-12-24 discovery run over the finished draw-v1 cache wrote `artifacts/discovery-v1`: 21,000 firm-years (3,000 firms × 2019–2025) with 13,220 usable (63.0%), 5,962 no-filing, 1,377 invalid-period and 441 further excluded by ambiguity, reconciliation, unresolved versions, scope or invalid identifiers; the strict cohort is 2,956 firms. It holds 18,326 candidate reports, 3,950,332 selected cells and 15,414 line profiles, with 10,547 consecutive usable pairs. Mapping versions are `sk-699-v3` and `sk-687-v1`.
+The 2026-12-24 discovery run over the finished draw-v1 cache wrote `artifacts/discovery-v1`: 21,000 firm-years (3,000 firms × 2019–2025) with 13,220 usable (63.0%), 5,962 no-filing, 1,377 invalid-period and 441 further excluded by ambiguity, reconciliation, unresolved versions, scope or invalid identifiers; the strict cohort is 2,956 firm-years across 890 firms. It holds 18,326 candidate reports, 3,950,332 cells including 3,755,486 selected cells and 15,414 line profiles, with 10,547 consecutive usable pairs. Mapping versions are `sk-699-v3` and `sk-687-v1`.
 
 For a diagnostic on existing feed caches, use `--all-cached`. This examines 2019–2025 for unreviewed cached identifiers. A missing cached report cannot establish that the firm never filed. Keep all outputs local.
 
@@ -272,7 +270,7 @@ uv build --wheel --out-dir artifacts/d02-wheel
 
 All selected raw cell counts reconciled to the cached arrays. Strict counts matched coverage in each year. Each usable firm-year lacked current goods sales. One firm supplied all seven usable years in the capped first cache. These diagnostics cannot estimate population coverage. No new RÚZ requests or model runs were made.
 
-Ruff and the wheel build passed. The isolated suite passed 339 tests with three optional skips. The research suite passed 377 tests. D03 candidate comparisons can proceed on synthetic and cached cases. The full D01 run still needs reviewed eligibility, a frozen draw and a verified RÚZ index before targeted collection.
+Ruff and the wheel build passed. The isolated suite passed 339 tests with three optional skips. The research suite passed 377 tests. These early diagnostics preceded the completed D01 draw and collection above.
 
 ## F03 synthetic Czech profiles
 
@@ -337,3 +335,21 @@ uv run --extra research firmetry transfer --sk artifacts/synthetic/SK.parquet --
 The commands above and the F01 checks ran on Python 3.12. In the synthetic run, `artifacts/demo-R/manifest.json` covers 61 examples and `artifacts/demo-F/manifest.json` covers 35. The R test set has only four firms. CatBoost achieved mean pinball loss 0.0146 and the tiny transformer 0.0349. These values describe an artificial relationship built into the fixture. The matched-budget smoke result in `artifacts/transfer-smoke/manifest.json` provides no evidence for a real deployment decision.
 
 Use the [discovery report](docs/discovery.md#d04--decide-which-tasks-to-run) to select tasks before extending these experiments. Czech source review can proceed in parallel. Czech legal disclosure crosswalks, linked-company grouping, cohort selection, GPU profiling and matched real-data training remain open. No live registry data, checkpoints or run outputs are committed.
+
+## D03, D04 and F04 real Slovak pilot
+
+Use the completed 2019–2025 D02 snapshot and fresh output directories. Both commands run offline. Inspect the discovery report, frozen protocol and [eligibility decisions](docs/sk-pilot.md) before scoring. The scorer uses only the strict reference label. The sector predictor falls back to global quantiles because historical industry and employee data are unavailable.
+
+```sh
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked --isolated pytest -q
+export OMP_NUM_THREADS=1
+uv run --locked --extra research pytest -q
+uv run --locked --extra research python -m firmetry.sk_experiment --input artifacts/discovery-v1 --out artifacts/sk-pilot-v1
+uv run --locked --extra research python -m firmetry.sk_baseline --input artifacts/sk-pilot-v1 --out artifacts/sk-strict-R-v1
+```
+
+On 2026-12-24 Ruff passed, the isolated suite passed 367 tests with five optional skips and the research suite passed 407 tests. The local manifests are `artifacts/sk-pilot-v1/manifest.json` and `artifacts/sk-strict-R-v1/manifest.json`. The freeze records module hashes alongside the starting Git revision. Repeat runs reproduced the candidate files, frozen examples, predictions and slices. The PDF cross-check was a separate bounded audit outside these offline commands. Keep source checks and review records local.
+
+Next complete D03 manual review against the applicable filing instructions before considering any extension. Keep the strict pilot frozen. Forecasting needs historical snapshots and Czech transfer still needs F03.
